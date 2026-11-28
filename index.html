@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#121316">
+<title>Chrono Carrera</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: pit-wall, net, nerveux, lisible à 1 m du circuit
+   IDEA: la tour de chronométrage d'une course (timing tower)
+   PICTURE: le classement lui-même, gros chiffres, bande couleur par voiture
+   COLOUR and TYPE: asphalte #121316, blanc, rouge départ #e10600, violet meilleur tour ; Barlow Condensed
+   LAYOUT: une colonne : barre d'état, feux, tour de classement, commandes, réglages */
+:root{color-scheme:dark;--bg:#121316;--panel:#1c1e22;--line:#2b2e34;--ink:#f3f3f1;--mute:#9a9da4;--red:#e10600;--best:#b25cff;--ok:#2fcf6b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:720px;margin:0 auto;padding:14px 14px 40px}
+.num{font-family:"Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font:700 32px/1.05 "Barlow Condensed",sans-serif;margin:0}
+h1 span{color:var(--red)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--mute)}
+.pill i{width:9px;height:9px;border-radius:50%;background:#555}
+.pill.on i{background:var(--ok)}.pill.demo i{background:#f5c400}.pill.wait i{background:#f5c400;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.2}}
+.lights{display:flex;gap:8px;justify-content:center;margin:16px 0 8px;padding:12px;background:#000;border-radius:14px}
+.lights b{width:clamp(30px,10vw,46px);aspect-ratio:1;border-radius:50%;background:#2a0a0a;box-shadow:inset 0 -4px 8px #0008}
+.lights b.on{background:radial-gradient(circle at 40% 35%,#ff8b80,var(--red) 55%,#7a0300);box-shadow:0 0 18px #e1060099}
+.lights.go b{background:radial-gradient(circle at 40% 35%,#9dffb9,var(--ok) 55%,#0b5a27)}
+.info{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--mute);font-size:15px;margin:6px 2px 10px}
+.info strong{color:var(--ink)}
+.info .best{color:var(--best)}
+.tower{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:34px 6px minmax(0,1fr) auto;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.row.lead{border-color:#444a55}
+.pos{font:700 28px/1 "Barlow Condensed",sans-serif;text-align:center}
+.stripe{align-self:stretch;border-radius:3px}
+.who{display:grid;gap:2px}
+.name{font-weight:600;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{display:flex;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--mute)}
+.sub .pb{color:var(--best)}
+.fuel{height:5px;background:#000;border-radius:3px;overflow:hidden;margin-top:4px}
+.fuel i{display:block;height:100%;background:linear-gradient(90deg,var(--red),#f5c400 35%,var(--ok) 70%)}
+.right{text-align:right}
+.laps{font:700 30px/1 "Barlow Condensed",sans-serif}
+.laps small{font-size:15px;color:var(--mute);font-weight:500}
+.last{font:600 19px/1.1 "Barlow Condensed",sans-serif}
+.last.pb{color:var(--best)}
+.gap{font-size:14px;color:var(--mute)}
+.done{color:var(--ok);font-weight:600}
+.flash{animation:fl .7s}
+@keyframes fl{from{background:#3a2a52}}
+.empty{padding:28px 16px;text-align:center;color:var(--mute);background:var(--panel);border:1px dashed var(--line);border-radius:12px}
+.ctrl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer;padding:0 12px}
+button.main{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.4}
+.full{grid-column:1/-1}
+.mode{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+select,input{min-height:44px;background:#000;border:1px solid var(--line);border-radius:10px;padding:0 10px}
+input[type=number]{width:80px}
+details{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:12px}
+.names label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.names input{width:100%}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;padding-bottom:6px}
+.chk input{width:22px;height:22px;min-height:0}
+pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:pre-wrap;word-break:break-all}
+.note{font-size:13px;color:var(--mute);margin:14px 2px 0}
+.msg{margin-top:10px;padding:10px 12px;border-radius:10px;background:#3a1210;color:#ffd2cc;font-size:15px;display:none}
+.finish{margin:10px 0;padding:12px;border-radius:12px;text-align:center;font:700 22px/1.1 "Barlow Condensed",sans-serif;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/20px 20px;display:none}
+.finish span{background:var(--bg);padding:4px 12px;border-radius:8px}
+@media(max-width:420px){.ctrl{grid-template-columns:1fr}.names{grid-template-columns:1fr}.row{grid-template-columns:28px 5px minmax(0,1fr) auto;gap:8px;padding:9px 10px}.pos{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.flash,.pill.wait i{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Chrono <span>Carrera</span></h1>
+    <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
+  </header>
+
+  <div id="lights" class="lights" aria-label="Feux de départ"><b></b><b></b><b></b><b></b><b></b></div>
+  <div class="info">
+    <span id="raceInfo">Essais libres</span>
+    <span>Meilleur tour : <strong id="bestAll" class="best num">—</strong></span>
+  </div>
+  <div id="finish" class="finish"><span>🏁 Arrivée</span></div>
+
+  <div id="tower" class="tower"></div>
+
+  <div class="ctrl">
+    <button id="bConnect" class="main full">Connecter l'AppConnect</button>
+    <button id="bStart" disabled>Départ (Start CU)</button>
+    <button id="bReset">Remettre à zéro</button>
+    <button id="bDemo" class="full">Mode démo (sans circuit)</button>
+  </div>
+  <div id="msg" class="msg"></div>
+
+  <div class="mode">
+    <label for="mode">Course</label>
+    <select id="mode"><option value="free">Essais libres</option><option value="laps">Course en tours</option></select>
+    <input id="nLaps" type="number" min="1" max="999" value="10" aria-label="Nombre de tours">
+    <span>tours</span>
+  </div>
+
+  <details>
+    <summary>Pilotes et réglages</summary>
+    <div id="names" class="names"></div>
+    <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
+    <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
+    <button id="bAll" style="width:100%;margin-bottom:12px">Chercher tous les appareils Bluetooth</button>
+  </details>
+
+  <details>
+    <summary>Journal Bluetooth (dépannage)</summary>
+    <pre id="log"></pre>
+  </details>
+
+  <p class="note">Sur iPhone, ouvre cette page dans le navigateur Bluefy (Safari ne gère pas le Bluetooth web). Protocole d'après la bibliothèque libre carreralib.</p>
+</div>
+
+<script>
+{
+const SVC='39df7777-b1b4-b90b-57f1-7144ae4e4a6a',OUT='39df8888-b1b4-b90b-57f1-7144ae4e4a6a',NTF='39df9999-b1b4-b90b-57f1-7144ae4e4a6a';
+const COLORS=['#e10600','#1e6bff','#f5c400','#ff7a00','#2fcf6b','#b25cff','#9aa0a6','#ffffff'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cc_'+k,JSON.stringify(v))}catch(e){}}};
+
+let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
+let cars={},bestAll=null,finished=false,status=null,startLamp=0;
+let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
+
+/* ---------- protocole Carrera (nibbles ASCII base '0') ---------- */
+const nib=c=>c&15;
+function chk(bytes,from,to){let s=0;for(let i=from;i<to;i++)s+=bytes[i];return s&15}
+function cmd(str){const b=[...str].map(c=>c.charCodeAt(0));return b} // utilitaire
+function pressBtn(id){const b=[84,48+id];b.push(48+chk(b,1,2));return new Uint8Array(b)} // 'T' id chk
+function normalize(bytes){ // BLE : les notifications finissant par '$' n'ont pas la lettre de commande
+  let a=[...bytes];
+  if(a.length&&a[a.length-1]===36){a.pop();a.unshift(a.length===5?48:63)}
+  return a;
+}
+function parse(bytes){
+  const a=normalize(bytes);
+  if(a[0]!==63)return null; // '?'
+  if(a[1]===58){ // '?:' statut
+    if(a.length<16)return null;
+    const fuel=[];for(let i=0;i<8;i++)fuel.push(nib(a[2+i]));
+    return{type:'status',fuel,start:nib(a[10]),mode:nib(a[11]),pit:nib(a[12])|(nib(a[13])<<4)};
+  }
+  if(a.length!==12)return null;
+  if(chk(a,1,11)!==nib(a[11]))return null;
+  const n=i=>nib(a[i]);
+  const t=((n(2)<<24)|(n(3)<<28)|(n(4)<<16)|(n(5)<<20)|(n(6)<<8)|(n(7)<<12)|n(8)|(n(9)<<4))>>>0;
+  return{type:'timer',addr:n(1),t,sector:n(10)};
+}
+function encodeTimer(addr,t,sector){ // pour la démo : même format que la CU (sans '?', avec '$')
+  const v=[addr,(t>>>24)&15,(t>>>28)&15,(t>>>16)&15,(t>>>20)&15,(t>>>8)&15,(t>>>12)&15,t&15,(t>>>4)&15,sector].map(x=>48+x);
+  v.push(48+chk(v,0,v.length));v.push(36);return new Uint8Array(v);
+}
+function encodeStatus(fuel,start,pit){
+  const v=[58,...fuel.map(f=>48+f),48+start,48,48+(pit&15),48+(pit>>4),48];
+  v.push(48+chk(v,0,v.length));v.push(36);return new Uint8Array(v);
+}
+
+/* ---------- logique de course ---------- */
+function car(addr){return cars[addr]||(cars[addr]={addr,laps:0,times:[],last:null,best:null,lastT:null,done:false})}
+function onMsg(bytes){
+  logRaw(bytes);
+  const m=parse(bytes);if(!m)return;
+  if(m.type==='status'){status=m;setLamp(m.start);render();return}
+  if(m.sector!==1)return;
+  const c=car(m.addr);
+  if(c.lastT!==null&&m.t===c.lastT)return;           // doublon
+  if(c.lastT!==null&&m.t<c.lastT){c.lastT=m.t;c.times=[m.t];return} // CU redémarrée
+  if(c.lastT===null){c.lastT=m.t;c.times=[m.t];render();return}   // 1er passage : départ
+  if(c.done)return;
+  const lap=m.t-c.lastT;
+  if(lap<500)return;                                  // rebond capteur
+  c.lastT=m.t;c.times.push(m.t);c.laps++;c.last=lap;
+  c.pb=false;
+  if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
+  if(bestAll===null||lap<bestAll.t){bestAll={t:lap,addr:m.addr}}
+  const target=raceTarget();
+  if(target){
+    const leader=Math.max(...Object.values(cars).map(x=>x.laps));
+    if(c.laps>=target||(finished&&leader>=target)){c.done=true;finished=true}
+  }
+  c.flash=true;beep(c.pb);render();
+}
+function raceTarget(){return $('mode').value==='laps'?Math.max(1,parseInt($('nLaps').value)||10):0}
+function order(){
+  return Object.values(cars).sort((a,b)=>b.laps-a.laps||(a.times[a.laps]??Infinity)-(b.times[b.laps]??Infinity)||a.addr-b.addr);
+}
+const fmt=ms=>ms==null?'—':(ms/1000).toFixed(3);
+function render(){
+  const list=order(),lead=list[0],target=raceTarget();
+  $('raceInfo').innerHTML=target?`Course : <strong>${lead?Math.min(lead.laps,target):0}</strong> / ${target} tours`:'Essais libres';
+  $('bestAll').textContent=bestAll?`${fmt(bestAll.t)} · ${names[bestAll.addr]||'#'+(bestAll.addr+1)}`:'—';
+  $('finish').style.display=finished?'block':'none';
+  if(!list.length){$('tower').innerHTML='<div class="empty">En attente du premier passage sur la ligne…<br>Les voitures apparaissent ici dès qu\'elles franchissent la ligne d\'arrivée.</div>';return}
+  $('tower').innerHTML=list.map((c,i)=>{
+    let gap='';
+    if(i>0){const d=lead.laps-c.laps;gap=d>0?`+${d} tour${d>1?'s':''}`:(c.times[c.laps]!=null&&lead.times[c.laps]!=null?'+'+fmt(c.times[c.laps]-lead.times[c.laps]):'')}
+    const fuel=status?status.fuel[c.addr]:null,pit=status&&(status.pit>>c.addr)&1;
+    return `<div class="row${i?'':' lead'}${c.flash?' flash':''}">
+      <div class="pos">${i+1}</div><div class="stripe" style="background:${COLORS[c.addr]||'#888'}"></div>
+      <div class="who"><div class="name">${esc(names[c.addr]||'Voiture '+(c.addr+1))}</div>
+        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
+        ${fuel!=null?`<div class="fuel" title="Carburant"><i style="width:${Math.round(fuel/15*100)}%"></i></div>`:''}</div>
+      <div class="right"><div class="laps num">${c.laps}<small> t</small></div><div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div><div class="gap num">${i?gap:'Leader'}</div></div></div>`}).join('');
+  list.forEach(c=>c.flash=false);
+}
+function setLamp(v){
+  startLamp=v;const L=$('lights');L.classList.toggle('go',false);
+  const on=v>=1&&v<=5?v:(v===6?5:0);
+  [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
+}
+function resetRace(){cars={};bestAll=null;finished=false;render()}
+
+/* ---------- son, veille ---------- */
+function beep(pb){
+  if(!$('snd').checked)return;
+  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();
+    o.frequency.value=pb?1320:880;g.gain.setValueAtTime(.15,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);
+    o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.16)}catch(e){}
+}
+async function keepAwake(){
+  if(!$('wake').checked||!('wakeLock' in navigator))return;
+  try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(running||demoTimer))keepAwake()});
+
+/* ---------- Bluetooth ---------- */
+function setPill(cls,txt){$('pill').className='pill '+cls;$('pillTxt').textContent=txt}
+function showMsg(t){const m=$('msg');m.textContent=t;m.style.display=t?'block':'none'}
+const logLines=[];
+function logRaw(b){logLines.unshift(String.fromCharCode(...b));if(logLines.length>40)logLines.pop();$('log').textContent=logLines.join('\n')}
+async function connect(all){
+  showMsg('');
+  if(!navigator.bluetooth){showMsg("Ce navigateur ne gère pas le Bluetooth web. Sur iPhone, ouvre la page dans Bluefy ; sur Android, dans Chrome.");return}
+  stopDemo();
+  try{
+    setPill('wait','Recherche…');
+    const opts=all?{acceptAllDevices:true,optionalServices:[SVC]}:{filters:[{services:[SVC]},{namePrefix:'Control'}],optionalServices:[SVC]};
+    dev=await navigator.bluetooth.requestDevice(opts);
+    dev.addEventListener('gattserverdisconnected',onDisc);
+    setPill('wait','Connexion…');
+    const srv=await dev.gatt.connect();
+    const s=await srv.getPrimaryService(SVC);
+    outCh=await s.getCharacteristic(OUT);ntfCh=await s.getCharacteristic(NTF);
+    ntfCh.addEventListener('characteristicvaluechanged',e=>{
+      const b=new Uint8Array(e.target.value.buffer);onMsg(b);if(waiter){const w=waiter;waiter=null;w()}
+    });
+    await ntfCh.startNotifications();
+    setPill('on',dev.name||'Connecté');$('bStart').disabled=false;$('bConnect').textContent='Déconnecter';
+    keepAwake();running=true;loop();
+  }catch(e){setPill('','Déconnecté');if(e.name!=='NotFoundError')showMsg('Connexion impossible : '+e.message)}
+}
+async function write(bytes){
+  if(outCh.properties.writeWithoutResponse&&outCh.writeValueWithoutResponse)return outCh.writeValueWithoutResponse(bytes);
+  if(outCh.writeValueWithResponse)return outCh.writeValueWithResponse(bytes);
+  return outCh.writeValue(bytes);
+}
+async function loop(){
+  while(running){
+    const data=pending.length?pending.shift():new Uint8Array([63]); // '?' = interrogation
+    try{
+      const got=new Promise(r=>{waiter=r;setTimeout(()=>{if(waiter===r){waiter=null;r()}},400)});
+      await write(data);await got;
+    }catch(e){await new Promise(r=>setTimeout(r,300))}
+  }
+}
+function onDisc(){running=false;outCh=null;$('bStart').disabled=true;$('bConnect').textContent="Connecter l'AppConnect";setPill('','Déconnecté');showMsg('Connexion perdue. Appuie sur « Connecter » pour reprendre.')}
+function disconnect(){running=false;if(dev&&dev.gatt.connected)dev.gatt.disconnect()}
+
+/* ---------- démo ---------- */
+function startDemo(){
+  disconnect();resetRace();setPill('demo','Démo');$('bDemo').textContent='Arrêter la démo';
+  const pace=[0,1,2,3].map(()=>6200+Math.random()*1600),clock=[0,0,0,0],fuel=[15,15,15,15,0,0,0,0];
+  let lamp=1,t0=performance.now();
+  const lampT=setInterval(()=>{onMsg(encodeStatus(fuel,lamp,0));if(++lamp>6){clearInterval(lampT);onMsg(encodeStatus(fuel,0,0));go()}},600);
+  function go(){
+    const base=Math.round(performance.now()-t0);
+    [0,1,2,3].forEach(a=>{clock[a]=base+a*120;onMsg(encodeTimer(a,clock[a],1))});
+    demoTimer=setInterval(()=>{
+      const now=performance.now()-t0;
+      [0,1,2,3].forEach(a=>{
+        if(now>=clock[a]+pace[a]*0.97){const lap=Math.round(pace[a]*(0.95+Math.random()*0.1));clock[a]+=lap;
+          fuel[a]=Math.max(0,fuel[a]-(Math.random()<.5?1:0));if(fuel[a]===0)fuel[a]=15;onMsg(encodeTimer(a,clock[a],1))}
+      });
+      onMsg(encodeStatus(fuel,0,0));
+    },100);
+  }
+  demoTimer=demoTimer||lampT;keepAwake();
+}
+function stopDemo(){if(demoTimer){clearInterval(demoTimer);demoTimer=null}$('bDemo').textContent='Mode démo (sans circuit)';if(!running)setPill('','Déconnecté')}
+
+/* ---------- UI ---------- */
+function drawNames(){
+  $('names').innerHTML=names.slice(0,6).map((n,i)=>`<label>Voiture ${i+1}<input id="n${i}" value="${esc(n)}" maxlength="20" style="border-left:6px solid ${COLORS[i]}"></label>`).join('');
+  names.slice(0,6).forEach((_,i)=>$('n'+i).addEventListener('input',e=>{names[i]=e.target.value||('Pilote '+(i+1));store.set('names',names);render()}));
+}
+$('bConnect').addEventListener('click',()=>running?disconnect():connect(false));
+$('bAll').addEventListener('click',()=>connect(true));
+$('bStart').addEventListener('click',()=>{pending.push(pressBtn(2))});
+$('bReset').addEventListener('click',resetRace);
+$('bDemo').addEventListener('click',()=>demoTimer?stopDemo():startDemo());
+$('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
+$('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finished=false;render()});
+$('nLaps').addEventListener('change',()=>{store.set('laps',$('nLaps').value);render()});
+$('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
+drawNames();render();
+}
+</script>
+</body>
