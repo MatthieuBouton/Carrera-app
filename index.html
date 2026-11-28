@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v1.9</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.1</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -118,7 +118,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <div id="names" class="names"></div>
     <label class="chk"><input id="minLap" type="number" min="0.3" max="30" step="0.5" value="1" style="width:80px;height:44px"> Tour minimum (secondes) : un passage plus rapide est ignoré</label>
     <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
-    <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
+    <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (un tour qui dure au moins 2 fois le meilleur tour compte double)</label>
     <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
@@ -128,6 +128,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
   <details>
     <summary>Journal Bluetooth (dépannage)</summary>
     <label class="chk"><input id="logAll" type="checkbox"> Afficher aussi les messages d'état</label>
+    <p id="diag" class="note" style="margin:0 0 8px">Statistiques de connexion : en attente…</p>
     <pre id="log"></pre>
   </details>
 
@@ -200,6 +201,7 @@ function onMsg(bytes){
   if(m.type==='status'){
     const key=m.fuel.join()+'|'+m.start+'|'+m.pit;   // ne redessine que si quelque chose change
     status=m;if(key!==lastStatusKey){lastStatusKey=key;setLamp(m.start);render()}return}
+  if(m.type==='timer')st.timers++;
   if(m.sector!==1)return;
   const k=m.addr+':'+m.t;
   if(seen.has(k))return;                              // événement déjà reçu (la CU peut le renvoyer)
@@ -230,9 +232,10 @@ function onMsg(bytes){
   if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
   // passage(s) manqué(s) : un tour qui dure 2 ou 3 fois le tour habituel compte pour 2 ou 3 tours
   let n=1;
-  if($('fill').checked&&c.recent.length){
-    const r=[...c.recent].sort((a,b)=>a-b)[Math.floor(c.recent.length/2)],k=Math.round(lap/r);
-    if(k>=2&&k<=3&&Math.abs(lap/k-r)<r*0.15)n=k;
+  // (cas typique : deux voitures passent la ligne ensemble, la CU n'en transmet qu'une)
+  if($('fill').checked&&c.best!==null&&c.recent.length>=2){
+    const k=Math.floor(lap/(c.best*0.95));          // combien de tours « complets » tiennent dans ce temps
+    if(k>=2)n=Math.min(k,3);
   }
   if(n>1){
     for(let j=1;j<n;j++)c.times.push(c.lastT+Math.round(lap*j/n));
@@ -335,14 +338,23 @@ async function write(bytes){
   if(outCh.writeValueWithResponse)return outCh.writeValueWithResponse(bytes);
   return outCh.writeValue(bytes);
 }
+let st={polls:0,answers:0,timeouts:0,rtt:0,timers:0},stT=performance.now();
 async function loop(){
-  // interroge la CU en continu ; n'attend jamais plus de 250 ms une réponse
+  // interroge la CU en continu ; n'attend jamais plus de 150 ms une réponse
   while(running){
     const data=pending.length?pending.shift():new Uint8Array([63]); // '?' = interrogation
+    const t0=performance.now();st.polls++;
     try{
-      const got=new Promise(r=>{waiter=r;setTimeout(()=>{if(waiter===r){waiter=null;r()}},250)});
+      const got=new Promise(r=>{waiter=()=>{st.answers++;st.rtt+=performance.now()-t0;r()};
+        setTimeout(()=>{if(waiter){waiter=null;st.timeouts++;r()}},150)});
       await write(data);await got;
     }catch(e){await new Promise(r=>setTimeout(r,100))}
+    const now=performance.now();
+    if(now-stT>2000){
+      const sec=(now-stT)/1000;
+      $('diag').textContent=`${(st.polls/sec).toFixed(1)} interrogations/s · réponse ${st.answers?Math.round(st.rtt/st.answers):'—'} ms · ${st.timeouts} sans réponse · ${st.timers} passages reçus au total`;
+      st={polls:0,answers:0,timeouts:0,rtt:0,timers:st.timers};stT=now;
+    }
   }
 }
 function onDisc(){running=false;outCh=null;$('bStart').disabled=true;$('bConnect').textContent="Connecter l'AppConnect";setPill('','Déconnecté');showMsg('Connexion perdue. Appuie sur « Connecter » pour reprendre.')}
