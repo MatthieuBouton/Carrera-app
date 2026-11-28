@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v1.8</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v1.9</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -143,7 +143,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cc_'+k,JSON.stringify(v))}catch(e){}}};
 
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),offs=[],bad=[];
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set();
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
@@ -204,24 +204,21 @@ function onMsg(bytes){
   const k=m.addr+':'+m.t;
   if(seen.has(k))return;                              // événement déjà reçu (la CU peut le renvoyer)
   seen.add(k);
-  const c=car(m.addr),now=performance.now();
-  // La CU envoie parfois un passage réel avec une heure fausse (loin dans le passé ou le futur).
-  // On compare chaque heure à l'horloge de la CU estimée sur les passages précédents :
-  // si elle est incohérente, on garde le passage mais on le date avec l'heure estimée.
-  let T=m.t;const off=m.t-now;
-  if(offs.length>=3){
-    const med=median(offs);
-    if(Math.abs(off-med)>8000){
-      T=Math.round(now+med);logLap(m.addr,'heure fausse corrigée');
-      bad.push(off);if(bad.length>=4){const b4=bad.slice(-4);if(Math.max(...b4)-Math.min(...b4)<3000){offs=b4;bad=[]}} // CU redémarrée
-    }else{offs.push(off);if(offs.length>15)offs.shift();bad=[]}
-  }else offs.push(off);
+  const c=car(m.addr),now=performance.now(),T=m.t;
+  // La CU envoie parfois des passages en retard (déjà vieux) ou avec une heure fausse.
+  const others=Object.values(cars).filter(x=>x!==c&&x.lastT!==null).map(x=>x.lastT);
+  const ref=others.length?Math.max(...others):null;
   if(c.lastT!==null&&T<=c.lastT){
-    if(c.lastT-T>8000&&offs.length>=3){         // c'est le passage précédent qui avait une heure fausse
-      const fix=Math.round(c.lastRecv+median(offs));c.lastT=fix;c.times[c.times.length-1]=fix;logLap(m.addr,'heure du passage précédent corrigée');
+    if(ref!==null&&c.lastT>ref+30000&&T>ref-30000){   // c'est le passage précédent qui était dans le futur
+      c.lastT=T;c.lastRecv=now;c.times[c.times.length-1]=T;
+      logLap(m.addr,'passage précédent faux, on repart de celui-ci');render();return;
     }
-    if(T<=c.lastT){logLap(m.addr,'doublon ignoré');return}
+    logLap(m.addr,'ancien passage ignoré');return;
   }
+  // départ de la course = plus tôt départ des voitures qui ont déjà bouclé un tour
+  const conf=Object.values(cars).filter(x=>x.laps>=1).map(x=>x.times[0]),raceT0=conf.length?Math.min(...conf):null;
+  if(raceT0!==null&&T<raceT0-5000){logLap(m.addr,"passage d'avant le départ ignoré");return}
+  if(ref!==null&&T>ref+180000){logLap(m.addr,'heure fausse ignorée');return}
   if(c.lastT===null){                                  // 1er passage
     c.lastT=T;c.lastRecv=now;
     if($('firstLap').checked){c.times=[T,T];c.laps=1;logLap(m.addr,'départ = tour 1')}
