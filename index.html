@@ -73,6 +73,11 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 .names input{width:100%}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;padding-bottom:6px}
 .chk input{width:22px;height:22px;min-height:0}
+.lv{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.lv b{border-left:6px solid;padding-left:8px}
+.lv label{display:grid;grid-template-columns:62px minmax(0,1fr) 28px;align-items:center;gap:8px;font-size:15px;color:var(--mute)}
+.lv input[type=range]{width:100%;min-height:44px;padding:0;background:none;border:0;accent-color:var(--red)}
+.lv output{text-align:right;color:var(--ink);font-weight:600}
 pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:pre-wrap;word-break:break-all}
 .note{font-size:13px;color:var(--mute);margin:14px 2px 0}
 .msg{margin-top:10px;padding:10px 12px;border-radius:10px;background:#3a1210;color:#ffd2cc;font-size:15px;display:none}
@@ -85,7 +90,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.3</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.4</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -118,7 +123,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <div id="names" class="names"></div>
     <label class="chk"><input id="minLap" type="number" min="0.3" max="30" step="0.5" value="1" style="width:80px;height:44px"> Tour minimum (secondes) : un passage plus rapide est ignoré</label>
     <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
-    <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (un tour qui dure au moins 2 fois le meilleur tour compte double)</label>
+    <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
     <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
@@ -126,9 +131,14 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
   </details>
 
   <details>
+    <summary>Vitesse et frein des voitures</summary>
+    <p class="note" style="margin:0 0 10px">La Control Unit ne permet pas de lire ces réglages : l'app affiche ceux que tu envoies d'ici. Valeurs de 0 à 15, envoyées dès que tu lâches le curseur.</p>
+    <div id="lvls"></div>
+  </details>
+
+  <details>
     <summary>Journal Bluetooth (dépannage)</summary>
     <label class="chk"><input id="logAll" type="checkbox"> Afficher aussi les messages d'état</label>
-    <p id="diag" class="note" style="margin:0 0 8px">Statistiques de connexion : en attente…</p>
     <pre id="log"></pre>
   </details>
 
@@ -143,8 +153,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cc_'+k,JSON.stringify(v))}catch(e){}}};
 
+let lv=store.get('levels',{});  // {addr:{v:0-15,f:0-15}} : derniers réglages envoyés depuis l'app
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),armed=false;
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set();
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
@@ -153,6 +164,8 @@ const nib=c=>c&15;
 function chk(bytes,from,to){let s=0;for(let i=from;i<to;i++)s+=bytes[i];return s&15}
 function cmd(str){const b=[...str].map(c=>c.charCodeAt(0));return b} // utilitaire
 function pressBtn(id){const b=[84,48+id];b.push(48+chk(b,1,2));return new Uint8Array(b)} // 'T' id chk
+function setWord(word,addr,value){ // 'J' + octet (mot | voiture<<5) + valeur + répétition 2 + somme de contrôle
+  const B=word|(addr<<5),b=[74,48+(B&15),48+(B>>4),48+value,50];b.push(48+chk(b,1,b.length));return new Uint8Array(b)}
 function normalize(bytes){ // BLE : les notifications finissant par '$' n'ont pas la lettre de commande
   let a=[...bytes];
   if(a.length&&a[a.length-1]===36){a.pop();a.unshift(a.length===5?48:63)}
@@ -200,9 +213,7 @@ function onMsg(bytes){
   const m=parse(bytes);if(!m)return;
   if(m.type==='status'){
     const key=m.fuel.join()+'|'+m.start+'|'+m.pit;   // ne redessine que si quelque chose change
-    if(status&&status.start>=1&&m.start===0&&!finished){armed=true;addLog('→ feux éteints : course lancée')}  // départ donné depuis la CU
     status=m;if(key!==lastStatusKey){lastStatusKey=key;setLamp(m.start);render()}return}
-  if(m.type==='timer')st.timers++;
   if(m.sector!==1)return;
   const k=m.addr+':'+m.t;
   if(seen.has(k))return;                              // événement déjà reçu (la CU peut le renvoyer)
@@ -233,10 +244,9 @@ function onMsg(bytes){
   if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
   // passage(s) manqué(s) : un tour qui dure 2 ou 3 fois le tour habituel compte pour 2 ou 3 tours
   let n=1;
-  // (cas typique : deux voitures passent la ligne ensemble, la CU n'en transmet qu'une)
-  if($('fill').checked&&c.best!==null&&c.recent.length>=2){
-    const k=Math.floor(lap/(c.best*0.95));          // combien de tours « complets » tiennent dans ce temps
-    if(k>=2)n=Math.min(k,3);
+  if($('fill').checked&&c.recent.length){
+    const r=[...c.recent].sort((a,b)=>a-b)[Math.floor(c.recent.length/2)],k=Math.round(lap/r);
+    if(k>=2&&k<=3&&Math.abs(lap/k-r)<r*0.15)n=k;
   }
   if(n>1){
     for(let j=1;j<n;j++)c.times.push(c.lastT+Math.round(lap*j/n));
@@ -255,7 +265,7 @@ function onMsg(bytes){
     const leader=Math.max(...Object.values(cars).map(x=>x.laps));
     if(c.laps>=target||(finished&&leader>=target)){
       c.done=true;
-      if(!finished&&armed&&$('cut').checked&&running){armed=false;pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
+      if(!finished&&$('cut').checked&&running){pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
       finished=true;
     }
   }
@@ -279,7 +289,7 @@ function render(){
     return `<div class="row${i?'':' lead'}${c.flash?' flash':''}">
       <div class="pos">${i+1}</div><div class="stripe" style="background:${COLORS[c.addr]||'#888'}"></div>
       <div class="who"><div class="name">${esc(names[c.addr]||'Voiture '+(c.addr+1))}</div>
-        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
+        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${lv[c.addr]?`<span class="num">V ${lv[c.addr].v} · F ${lv[c.addr].f}</span>`:''}${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
         ${fuel!=null?`<div class="fuel" title="Carburant"><i style="width:${Math.round(fuel/15*100)}%"></i></div>`:''}</div>
       <div class="right"><div class="laps num">${c.laps}<small> ${c.laps>1?"tours":"tour"}</small></div><div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div><div class="gap num">${i?gap:'Leader'}</div></div></div>`}).join('');
   list.forEach(c=>c.flash=false);
@@ -289,7 +299,7 @@ function setLamp(v){
   const on=v>=2&&v<=6?v-1:0;   // 1 = Start appuyé (feux éteints), 2..6 = 1 à 5 feux
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
 }
-function resetRace(){cars={};bestAll=null;finished=false;armed=false;seen=new Set();render()}
+function resetRace(){cars={};bestAll=null;finished=false;seen=new Set();render()}
 
 /* ---------- son, veille ---------- */
 function beep(pb){
@@ -330,36 +340,23 @@ async function connect(all){
       if(waiter&&!rx.length){const w=waiter;waiter=null;w()}
     });
     await ntfCh.startNotifications();
-    resetRace();setPill('on',dev.name||'Connecté');$('bStart').disabled=false;$('bConnect').textContent='Déconnecter';
+    setPill('on',dev.name||'Connecté');$('bStart').disabled=false;$('bConnect').textContent='Déconnecter';
     keepAwake();running=true;loop();
   }catch(e){setPill('','Déconnecté');if(e.name!=='NotFoundError')showMsg('Connexion impossible : '+e.message)}
 }
-async function write(bytes,important){
-  if(!important&&outCh.properties.writeWithoutResponse&&outCh.writeValueWithoutResponse)return outCh.writeValueWithoutResponse(bytes);
+async function write(bytes){
+  if(outCh.properties.writeWithoutResponse&&outCh.writeValueWithoutResponse)return outCh.writeValueWithoutResponse(bytes);
   if(outCh.writeValueWithResponse)return outCh.writeValueWithResponse(bytes);
   return outCh.writeValue(bytes);
 }
-let st={polls:0,answers:0,timeouts:0,rtt:0,timers:0},stT=performance.now();
 async function loop(){
   // interroge la CU en continu ; n'attend jamais plus de 250 ms une réponse
   while(running){
     const data=pending.length?pending.shift():new Uint8Array([63]); // '?' = interrogation
-    const t0=performance.now();st.polls++;
     try{
-      const got=new Promise(r=>{waiter=()=>{st.answers++;st.rtt+=performance.now()-t0;r()};
-        setTimeout(()=>{if(waiter){waiter=null;st.timeouts++;r()}},250)});
-      await write(data,data.length>1);await got;
-    }catch(e){
-      waiter=null;
-      if(data.length>1&&(data.r=(data.r||0)+1)<5){pending.unshift(data);addLog('→ commande non envoyée, nouvel essai')}  // ne jamais perdre un Start
-      await new Promise(r=>setTimeout(r,150));
-    }
-    const now=performance.now();
-    if(now-stT>2000){
-      const sec=(now-stT)/1000;
-      $('diag').textContent=`${(st.polls/sec).toFixed(1)} interrogations/s · réponse ${st.answers?Math.round(st.rtt/st.answers):'—'} ms · ${st.timeouts} sans réponse · ${st.timers} passages reçus au total`;
-      st={polls:0,answers:0,timeouts:0,rtt:0,timers:st.timers};stT=now;
-    }
+      const got=new Promise(r=>{waiter=r;setTimeout(()=>{if(waiter===r){waiter=null;r()}},250)});
+      await write(data);await got;
+    }catch(e){await new Promise(r=>setTimeout(r,100))}
   }
 }
 function onDisc(){running=false;outCh=null;$('bStart').disabled=true;$('bConnect').textContent="Connecter l'AppConnect";setPill('','Déconnecté');showMsg('Connexion perdue. Appuie sur « Connecter » pour reprendre.')}
@@ -394,11 +391,7 @@ function drawNames(){
 }
 $('bConnect').addEventListener('click',()=>running?disconnect():connect(false));
 $('bAll').addEventListener('click',()=>connect(true));
-$('bStart').addEventListener('click',()=>{
-  if(finished)resetRace();               // nouvelle course après une arrivée
-  if(!Object.keys(cars).length)armed=true; // la coupure ne vaut que pour une course lancée d'ici ou par les feux
-  pending.push(pressBtn(2));
-});
+$('bStart').addEventListener('click',()=>{pending.push(pressBtn(2))});
 $('bReset').addEventListener('click',resetRace);
 $('bDemo').addEventListener('click',()=>demoTimer?stopDemo():startDemo());
 $('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
@@ -409,7 +402,22 @@ $('cut').checked=store.get('cut',true);
 for(const id of ['fill','firstLap']){$(id).checked=store.get(id,id==='fill');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
 $('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
-drawNames();render();
+function drawLevels(){
+  $('lvls').innerHTML=[0,1,2,3,4,5].map(i=>{const l=lv[i]||{v:'',f:''};return `<div class="lv"><b style="border-color:${COLORS[i]}">${esc(names[i])}</b>
+    <label>Vitesse<input type="range" min="0" max="15" id="v${i}" value="${l.v===''?15:l.v}"><output id="ov${i}">${l.v===''?'—':l.v}</output></label>
+    <label>Frein<input type="range" min="0" max="15" id="f${i}" value="${l.f===''?15:l.f}"><output id="of${i}">${l.f===''?'—':l.f}</output></label></div>`}).join('');
+  [0,1,2,3,4,5].forEach(i=>[['v',0],['f',1]].forEach(([k,word])=>{
+    const el=$(k+i);
+    el.addEventListener('input',()=>{$('o'+k+i).textContent=el.value});
+    el.addEventListener('change',()=>{
+      const val=parseInt(el.value);lv[i]=Object.assign({v:15,f:15},lv[i]||{},{[k]:val});store.set('levels',lv);
+      if(running){pending.push(setWord(word,i,val));addLog(`→ voiture ${i+1} : ${k==='v'?'vitesse':'frein'} ${val} envoyé`)}
+      else showMsg("Pas connecté : réglage gardé, mais pas envoyé à la Control Unit.");
+      render();
+    });
+  }));
+}
+drawNames();drawLevels();render();
 }
 </script>
 </body>
