@@ -23,6 +23,7 @@ body{font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 h1{font:700 32px/1.05 "Barlow Condensed",sans-serif;margin:0}
 h1 span{color:var(--red)}
+h1 .ver{font:500 15px/1 Barlow,sans-serif;color:var(--mute);vertical-align:middle;margin-left:4px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--mute)}
 .pill i{width:9px;height:9px;border-radius:50%;background:#555}
 .pill.on i{background:var(--ok)}.pill.demo i{background:#f5c400}.pill.wait i{background:#f5c400;animation:bl 1s infinite}
@@ -84,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v1.2</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
