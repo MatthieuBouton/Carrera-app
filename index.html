@@ -117,7 +117,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <div id="names" class="names"></div>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
-    <button id="bAll" style="width:100%;margin-bottom:12px">Chercher tous les appareils Bluetooth</button>
+    <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
   </details>
 
   <details>
@@ -252,7 +252,7 @@ async function connect(all){
   stopDemo();
   try{
     setPill('wait','Recherche…');
-    const opts=all?{acceptAllDevices:true,optionalServices:[SVC]}:{filters:[{services:[SVC]},{namePrefix:'Control'}],optionalServices:[SVC]};
+    const opts=all?{filters:[{services:[SVC]},{name:'Control_Unit'},{namePrefix:'Control'}],optionalServices:[SVC]}:{acceptAllDevices:true,optionalServices:[SVC]};
     dev=await navigator.bluetooth.requestDevice(opts);
     dev.addEventListener('gattserverdisconnected',onDisc);
     setPill('wait','Connexion…');
