@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v1.7</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v1.8</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -143,7 +143,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cc_'+k,JSON.stringify(v))}catch(e){}}};
 
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set();
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),offs=[],bad=[];
+const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
 /* ---------- protocole Carrera (nibbles ASCII base '0') ---------- */
@@ -203,15 +204,31 @@ function onMsg(bytes){
   const k=m.addr+':'+m.t;
   if(seen.has(k))return;                              // événement déjà reçu (la CU peut le renvoyer)
   seen.add(k);
-  const c=car(m.addr);
-  if(c.lastT!==null&&m.t<=c.lastT){logLap(m.addr,'ancien passage ignoré');return}  // la CU renvoie parfois un vieux passage
+  const c=car(m.addr),now=performance.now();
+  // La CU envoie parfois un passage réel avec une heure fausse (loin dans le passé ou le futur).
+  // On compare chaque heure à l'horloge de la CU estimée sur les passages précédents :
+  // si elle est incohérente, on garde le passage mais on le date avec l'heure estimée.
+  let T=m.t;const off=m.t-now;
+  if(offs.length>=3){
+    const med=median(offs);
+    if(Math.abs(off-med)>8000){
+      T=Math.round(now+med);logLap(m.addr,'heure fausse corrigée');
+      bad.push(off);if(bad.length>=4){const b4=bad.slice(-4);if(Math.max(...b4)-Math.min(...b4)<3000){offs=b4;bad=[]}} // CU redémarrée
+    }else{offs.push(off);if(offs.length>15)offs.shift();bad=[]}
+  }else offs.push(off);
+  if(c.lastT!==null&&T<=c.lastT){
+    if(c.lastT-T>8000&&offs.length>=3){         // c'est le passage précédent qui avait une heure fausse
+      const fix=Math.round(c.lastRecv+median(offs));c.lastT=fix;c.times[c.times.length-1]=fix;logLap(m.addr,'heure du passage précédent corrigée');
+    }
+    if(T<=c.lastT){logLap(m.addr,'doublon ignoré');return}
+  }
   if(c.lastT===null){                                  // 1er passage
-    c.lastT=m.t;
-    if($('firstLap').checked){c.times=[m.t,m.t];c.laps=1;logLap(m.addr,'départ = tour 1')}
-    else{c.times=[m.t];logLap(m.addr,'départ')}
+    c.lastT=T;c.lastRecv=now;
+    if($('firstLap').checked){c.times=[T,T];c.laps=1;logLap(m.addr,'départ = tour 1')}
+    else{c.times=[T];logLap(m.addr,'départ')}
     render();return}
   if(c.done)return;
-  const lap=m.t-c.lastT;
+  const lap=T-c.lastT;
   const minLap=(parseFloat($('minLap').value)||1)*1000;
   if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
   // passage(s) manqué(s) : un tour qui dure 2 ou 3 fois le tour habituel compte pour 2 ou 3 tours
@@ -222,11 +239,11 @@ function onMsg(bytes){
   }
   if(n>1){
     for(let j=1;j<n;j++)c.times.push(c.lastT+Math.round(lap*j/n));
-    c.times.push(m.t);c.lastT=m.t;c.laps+=n;c.last=null;c.pb=false;
+    c.times.push(T);c.lastT=T;c.lastRecv=now;c.laps+=n;c.last=null;c.pb=false;
     logLap(m.addr,`${n} tours d'un coup (${fmt(lap)}) : ${n-1} passage(s) manqué(s) compensé(s)`);
   }else{
     logLap(m.addr,'tour '+(c.laps+1)+' '+fmt(lap));
-    c.lastT=m.t;c.times.push(m.t);c.laps++;c.last=lap;
+    c.lastT=T;c.lastRecv=now;c.times.push(T);c.laps++;c.last=lap;
     c.recent.push(lap);if(c.recent.length>5)c.recent.shift();
     c.pb=false;
     if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
