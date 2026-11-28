@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v1.2</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v1.4</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -100,7 +100,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 
   <div class="ctrl">
     <button id="bConnect" class="main full">Connecter l'AppConnect</button>
-    <button id="bStart" disabled>Départ (Start CU)</button>
+    <button id="bStart" disabled>Départ / Stop (Start CU)</button>
     <button id="bReset">Remettre à zéro</button>
     <button id="bDemo" class="full">Mode démo (sans circuit)</button>
   </div>
@@ -116,6 +116,8 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
   <details>
     <summary>Pilotes et réglages</summary>
     <div id="names" class="names"></div>
+    <label class="chk"><input id="minLap" type="number" min="0.5" max="30" step="0.5" value="2" style="width:80px;height:44px"> Tour minimum (secondes) : un passage plus rapide est ignoré</label>
+    <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
     <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
@@ -123,6 +125,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 
   <details>
     <summary>Journal Bluetooth (dépannage)</summary>
+    <label class="chk"><input id="logAll" type="checkbox"> Afficher aussi les messages d'état</label>
     <pre id="log"></pre>
   </details>
 
@@ -138,7 +141,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cc_'+k,JSON.stringify(v))}catch(e){}}};
 
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0;
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set();
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
 /* ---------- protocole Carrera (nibbles ASCII base '0') ---------- */
@@ -179,15 +182,24 @@ function car(addr){return cars[addr]||(cars[addr]={addr,laps:0,times:[],last:nul
 function onMsg(bytes){
   logRaw(bytes);
   const m=parse(bytes);if(!m)return;
-  if(m.type==='status'){status=m;setLamp(m.start);render();return}
+  if(m.type==='status'){
+    const key=m.fuel.join()+'|'+m.start+'|'+m.pit;   // ne redessine que si quelque chose change
+    status=m;if(key!==lastStatusKey){lastStatusKey=key;setLamp(m.start);render()}return}
   if(m.sector!==1)return;
+  const k=m.addr+':'+m.t;
+  if(seen.has(k))return;                              // événement déjà reçu (la CU peut le renvoyer)
+  seen.add(k);
   const c=car(m.addr);
-  if(c.lastT!==null&&m.t===c.lastT)return;           // doublon
-  if(c.lastT!==null&&m.t<c.lastT){c.lastT=m.t;c.times=[m.t];return} // CU redémarrée
-  if(c.lastT===null){c.lastT=m.t;c.times=[m.t];render();return}   // 1er passage : départ
+  if(c.lastT!==null&&m.t<=c.lastT){
+    if(c.lastT-m.t>60000){c.lastT=m.t;c.times=[m.t]}  // horloge CU remise à zéro
+    return;                                           // sinon : vieil événement, ignoré
+  }
+  if(c.lastT===null){c.lastT=m.t;c.times=[m.t];logLap(m.addr,'départ');render();return}   // 1er passage : départ
   if(c.done)return;
   const lap=m.t-c.lastT;
-  if(lap<500)return;                                  // rebond capteur
+  const minLap=(parseFloat($('minLap').value)||2)*1000;
+  if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
+  logLap(m.addr,'tour '+(c.laps+1)+' '+fmt(lap));
   c.lastT=m.t;c.times.push(m.t);c.laps++;c.last=lap;
   c.pb=false;
   if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
@@ -195,7 +207,11 @@ function onMsg(bytes){
   const target=raceTarget();
   if(target){
     const leader=Math.max(...Object.values(cars).map(x=>x.laps));
-    if(c.laps>=target||(finished&&leader>=target)){c.done=true;finished=true}
+    if(c.laps>=target||(finished&&leader>=target)){
+      c.done=true;
+      if(!finished&&$('cut').checked&&running){pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
+      finished=true;
+    }
   }
   c.flash=true;beep(c.pb);render();
 }
@@ -227,7 +243,7 @@ function setLamp(v){
   const on=v>=1&&v<=5?v:(v===6?5:0);
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
 }
-function resetRace(){cars={};bestAll=null;finished=false;render()}
+function resetRace(){cars={};bestAll=null;finished=false;seen=new Set();render()}
 
 /* ---------- son, veille ---------- */
 function beep(pb){
@@ -245,8 +261,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* ---------- Bluetooth ---------- */
 function setPill(cls,txt){$('pill').className='pill '+cls;$('pillTxt').textContent=txt}
 function showMsg(t){const m=$('msg');m.textContent=t;m.style.display=t?'block':'none'}
-const logLines=[];
-function logRaw(b){logLines.unshift(String.fromCharCode(...b));if(logLines.length>40)logLines.pop();$('log').textContent=logLines.join('\n')}
+const logLines=[];let logQueued=false;
+function addLog(s){logLines.unshift(s);if(logLines.length>60)logLines.pop();
+  if(!logQueued){logQueued=true;requestAnimationFrame(()=>{logQueued=false;$('log').textContent=logLines.join('\n')})}}
+function logRaw(b){const s=String.fromCharCode(...b);if(s[0]===':'&&!$('logAll').checked)return;addLog(s)}
+function logLap(addr,txt){addLog('→ voiture '+(addr+1)+' : '+txt)}
 async function connect(all){
   showMsg('');
   if(!navigator.bluetooth){showMsg("Ce navigateur ne gère pas le Bluetooth web. Sur iPhone, ouvre la page dans Bluefy ; sur Android, dans Chrome.");return}
@@ -274,12 +293,13 @@ async function write(bytes){
   return outCh.writeValue(bytes);
 }
 async function loop(){
+  // interroge la CU en continu ; n'attend jamais plus de 120 ms une réponse
   while(running){
     const data=pending.length?pending.shift():new Uint8Array([63]); // '?' = interrogation
     try{
-      const got=new Promise(r=>{waiter=r;setTimeout(()=>{if(waiter===r){waiter=null;r()}},400)});
+      const got=new Promise(r=>{waiter=r;setTimeout(()=>{if(waiter===r){waiter=null;r()}},120)});
       await write(data);await got;
-    }catch(e){await new Promise(r=>setTimeout(r,300))}
+    }catch(e){await new Promise(r=>setTimeout(r,100))}
   }
 }
 function onDisc(){running=false;outCh=null;$('bStart').disabled=true;$('bConnect').textContent="Connecter l'AppConnect";setPill('','Déconnecté');showMsg('Connexion perdue. Appuie sur « Connecter » pour reprendre.')}
@@ -321,6 +341,8 @@ $('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
 $('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finished=false;render()});
 $('nLaps').addEventListener('change',()=>{store.set('laps',$('nLaps').value);render()});
 $('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
+$('cut').checked=store.get('cut',true);$('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
+$('minLap').value=store.get('minLap',2);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
 drawNames();render();
 }
 </script>
