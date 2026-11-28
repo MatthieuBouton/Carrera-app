@@ -90,7 +90,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.4</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.6</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -99,7 +99,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <span id="raceInfo">Essais libres</span>
     <span>Meilleur tour : <strong id="bestAll" class="best num">—</strong></span>
   </div>
-  <div id="finish" class="finish"><span>🏁 Arrivée</span></div>
+  <div id="finish" class="finish"><span>🏁 Arrivée · « Remettre à zéro » pour relancer</span></div>
 
   <div id="tower" class="tower"></div>
 
@@ -128,12 +128,6 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
     <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
-  </details>
-
-  <details>
-    <summary>Vitesse et frein des voitures</summary>
-    <p class="note" style="margin:0 0 10px">La Control Unit ne permet pas de lire ces réglages : l'app affiche ceux que tu envoies d'ici. Valeurs de 0 à 15, envoyées dès que tu lâches le curseur.</p>
-    <div id="lvls"></div>
   </details>
 
   <details>
@@ -238,7 +232,7 @@ function onMsg(bytes){
     if($('firstLap').checked){c.times=[T,T];c.laps=1;logLap(m.addr,'départ = tour 1')}
     else{c.times=[T];logLap(m.addr,'départ')}
     render();return}
-  if(c.done)return;
+  if(c.done){logLap(m.addr,'course terminée : passage non compté (appuie sur « Remettre à zéro »)');return}
   const lap=T-c.lastT;
   const minLap=(parseFloat($('minLap').value)||1)*1000;
   if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
@@ -289,7 +283,7 @@ function render(){
     return `<div class="row${i?'':' lead'}${c.flash?' flash':''}">
       <div class="pos">${i+1}</div><div class="stripe" style="background:${COLORS[c.addr]||'#888'}"></div>
       <div class="who"><div class="name">${esc(names[c.addr]||'Voiture '+(c.addr+1))}</div>
-        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${lv[c.addr]?`<span class="num">V ${lv[c.addr].v} · F ${lv[c.addr].f}</span>`:''}${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
+        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
         ${fuel!=null?`<div class="fuel" title="Carburant"><i style="width:${Math.round(fuel/15*100)}%"></i></div>`:''}</div>
       <div class="right"><div class="laps num">${c.laps}<small> ${c.laps>1?"tours":"tour"}</small></div><div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div><div class="gap num">${i?gap:'Leader'}</div></div></div>`}).join('');
   list.forEach(c=>c.flash=false);
@@ -402,22 +396,7 @@ $('cut').checked=store.get('cut',true);
 for(const id of ['fill','firstLap']){$(id).checked=store.get(id,id==='fill');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
 $('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
-function drawLevels(){
-  $('lvls').innerHTML=[0,1,2,3,4,5].map(i=>{const l=lv[i]||{v:'',f:''};return `<div class="lv"><b style="border-color:${COLORS[i]}">${esc(names[i])}</b>
-    <label>Vitesse<input type="range" min="0" max="15" id="v${i}" value="${l.v===''?15:l.v}"><output id="ov${i}">${l.v===''?'—':l.v}</output></label>
-    <label>Frein<input type="range" min="0" max="15" id="f${i}" value="${l.f===''?15:l.f}"><output id="of${i}">${l.f===''?'—':l.f}</output></label></div>`}).join('');
-  [0,1,2,3,4,5].forEach(i=>[['v',0],['f',1]].forEach(([k,word])=>{
-    const el=$(k+i);
-    el.addEventListener('input',()=>{$('o'+k+i).textContent=el.value});
-    el.addEventListener('change',()=>{
-      const val=parseInt(el.value);lv[i]=Object.assign({v:15,f:15},lv[i]||{},{[k]:val});store.set('levels',lv);
-      if(running){pending.push(setWord(word,i,val));addLog(`→ voiture ${i+1} : ${k==='v'?'vitesse':'frein'} ${val} envoyé`)}
-      else showMsg("Pas connecté : réglage gardé, mais pas envoyé à la Control Unit.");
-      render();
-    });
-  }));
-}
-drawNames();drawLevels();render();
+drawNames();render();
 }
 </script>
 </body>
