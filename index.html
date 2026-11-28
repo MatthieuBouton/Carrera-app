@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v1.5</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v1.7</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -118,6 +118,8 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <div id="names" class="names"></div>
     <label class="chk"><input id="minLap" type="number" min="0.3" max="30" step="0.5" value="1" style="width:80px;height:44px"> Tour minimum (secondes) : un passage plus rapide est ignoré</label>
     <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
+    <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
+    <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
     <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
@@ -190,7 +192,7 @@ function encodeStatus(fuel,start,pit){
 }
 
 /* ---------- logique de course ---------- */
-function car(addr){return cars[addr]||(cars[addr]={addr,laps:0,times:[],last:null,best:null,lastT:null,done:false})}
+function car(addr){return cars[addr]||(cars[addr]={addr,laps:0,times:[],recent:[],last:null,best:null,lastT:null,done:false})}
 function onMsg(bytes){
   logRaw(bytes);
   const m=parse(bytes);if(!m)return;
@@ -202,20 +204,34 @@ function onMsg(bytes){
   if(seen.has(k))return;                              // événement déjà reçu (la CU peut le renvoyer)
   seen.add(k);
   const c=car(m.addr);
-  if(c.lastT!==null&&m.t<=c.lastT){
-    if(c.lastT-m.t>60000){c.lastT=m.t;c.times=[m.t]}  // horloge CU remise à zéro
-    return;                                           // sinon : vieil événement, ignoré
-  }
-  if(c.lastT===null){c.lastT=m.t;c.times=[m.t];logLap(m.addr,'départ');render();return}   // 1er passage : départ
+  if(c.lastT!==null&&m.t<=c.lastT){logLap(m.addr,'ancien passage ignoré');return}  // la CU renvoie parfois un vieux passage
+  if(c.lastT===null){                                  // 1er passage
+    c.lastT=m.t;
+    if($('firstLap').checked){c.times=[m.t,m.t];c.laps=1;logLap(m.addr,'départ = tour 1')}
+    else{c.times=[m.t];logLap(m.addr,'départ')}
+    render();return}
   if(c.done)return;
   const lap=m.t-c.lastT;
   const minLap=(parseFloat($('minLap').value)||1)*1000;
   if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
-  logLap(m.addr,'tour '+(c.laps+1)+' '+fmt(lap));
-  c.lastT=m.t;c.times.push(m.t);c.laps++;c.last=lap;
-  c.pb=false;
-  if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
-  if(bestAll===null||lap<bestAll.t){bestAll={t:lap,addr:m.addr}}
+  // passage(s) manqué(s) : un tour qui dure 2 ou 3 fois le tour habituel compte pour 2 ou 3 tours
+  let n=1;
+  if($('fill').checked&&c.recent.length){
+    const r=[...c.recent].sort((a,b)=>a-b)[Math.floor(c.recent.length/2)],k=Math.round(lap/r);
+    if(k>=2&&k<=3&&Math.abs(lap/k-r)<r*0.15)n=k;
+  }
+  if(n>1){
+    for(let j=1;j<n;j++)c.times.push(c.lastT+Math.round(lap*j/n));
+    c.times.push(m.t);c.lastT=m.t;c.laps+=n;c.last=null;c.pb=false;
+    logLap(m.addr,`${n} tours d'un coup (${fmt(lap)}) : ${n-1} passage(s) manqué(s) compensé(s)`);
+  }else{
+    logLap(m.addr,'tour '+(c.laps+1)+' '+fmt(lap));
+    c.lastT=m.t;c.times.push(m.t);c.laps++;c.last=lap;
+    c.recent.push(lap);if(c.recent.length>5)c.recent.shift();
+    c.pb=false;
+    if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
+    if(bestAll===null||lap<bestAll.t){bestAll={t:lap,addr:m.addr}}
+  }
   const target=raceTarget();
   if(target){
     const leader=Math.max(...Object.values(cars).map(x=>x.laps));
@@ -247,12 +263,12 @@ function render(){
       <div class="who"><div class="name">${esc(names[c.addr]||'Voiture '+(c.addr+1))}</div>
         <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
         ${fuel!=null?`<div class="fuel" title="Carburant"><i style="width:${Math.round(fuel/15*100)}%"></i></div>`:''}</div>
-      <div class="right"><div class="laps num">${c.laps}<small> t</small></div><div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div><div class="gap num">${i?gap:'Leader'}</div></div></div>`}).join('');
+      <div class="right"><div class="laps num">${c.laps}<small> ${c.laps>1?"tours":"tour"}</small></div><div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div><div class="gap num">${i?gap:'Leader'}</div></div></div>`}).join('');
   list.forEach(c=>c.flash=false);
 }
 function setLamp(v){
   startLamp=v;const L=$('lights');L.classList.toggle('go',false);
-  const on=v>=1&&v<=5?v:(v===6?5:0);
+  const on=v>=2&&v<=6?v-1:0;   // 1 = Start appuyé (feux éteints), 2..6 = 1 à 5 feux
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
 }
 function resetRace(){cars={};bestAll=null;finished=false;seen=new Set();render()}
@@ -323,7 +339,7 @@ function startDemo(){
   disconnect();resetRace();setPill('demo','Démo');$('bDemo').textContent='Arrêter la démo';
   const pace=[0,1,2,3].map(()=>6200+Math.random()*1600),clock=[0,0,0,0],fuel=[15,15,15,15,0,0,0,0];
   let lamp=1,t0=performance.now();
-  const lampT=setInterval(()=>{onMsg(encodeStatus(fuel,lamp,0));if(++lamp>6){clearInterval(lampT);onMsg(encodeStatus(fuel,0,0));go()}},600);
+  const lampT=setInterval(()=>{onMsg(encodeStatus(fuel,lamp,0));if(++lamp>7){clearInterval(lampT);onMsg(encodeStatus(fuel,0,0));go()}},600);
   function go(){
     const base=Math.round(performance.now()-t0);
     [0,1,2,3].forEach(a=>{clock[a]=base+a*120;onMsg(encodeTimer(a,clock[a],1))});
@@ -354,7 +370,9 @@ $('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
 $('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finished=false;render()});
 $('nLaps').addEventListener('change',()=>{store.set('laps',$('nLaps').value);render()});
 $('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
-$('cut').checked=store.get('cut',true);$('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
+$('cut').checked=store.get('cut',true);
+for(const id of ['fill','firstLap']){$(id).checked=store.get(id,id==='fill');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
+$('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
 drawNames();render();
 }
