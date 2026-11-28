@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.1</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.2</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -144,7 +144,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cc_'+k,JSON.stringify(v))}catch(e){}}};
 
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set();
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),armed=false;
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
@@ -200,6 +200,7 @@ function onMsg(bytes){
   const m=parse(bytes);if(!m)return;
   if(m.type==='status'){
     const key=m.fuel.join()+'|'+m.start+'|'+m.pit;   // ne redessine que si quelque chose change
+    if(status&&status.start>=1&&m.start===0&&!finished){armed=true;addLog('→ feux éteints : course lancée')}  // départ donné depuis la CU
     status=m;if(key!==lastStatusKey){lastStatusKey=key;setLamp(m.start);render()}return}
   if(m.type==='timer')st.timers++;
   if(m.sector!==1)return;
@@ -254,7 +255,7 @@ function onMsg(bytes){
     const leader=Math.max(...Object.values(cars).map(x=>x.laps));
     if(c.laps>=target||(finished&&leader>=target)){
       c.done=true;
-      if(!finished&&$('cut').checked&&running){pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
+      if(!finished&&armed&&$('cut').checked&&running){armed=false;pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
       finished=true;
     }
   }
@@ -288,7 +289,7 @@ function setLamp(v){
   const on=v>=2&&v<=6?v-1:0;   // 1 = Start appuyé (feux éteints), 2..6 = 1 à 5 feux
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
 }
-function resetRace(){cars={};bestAll=null;finished=false;seen=new Set();render()}
+function resetRace(){cars={};bestAll=null;finished=false;armed=false;seen=new Set();render()}
 
 /* ---------- son, veille ---------- */
 function beep(pb){
@@ -329,7 +330,7 @@ async function connect(all){
       if(waiter&&!rx.length){const w=waiter;waiter=null;w()}
     });
     await ntfCh.startNotifications();
-    setPill('on',dev.name||'Connecté');$('bStart').disabled=false;$('bConnect').textContent='Déconnecter';
+    resetRace();setPill('on',dev.name||'Connecté');$('bStart').disabled=false;$('bConnect').textContent='Déconnecter';
     keepAwake();running=true;loop();
   }catch(e){setPill('','Déconnecté');if(e.name!=='NotFoundError')showMsg('Connexion impossible : '+e.message)}
 }
@@ -389,7 +390,11 @@ function drawNames(){
 }
 $('bConnect').addEventListener('click',()=>running?disconnect():connect(false));
 $('bAll').addEventListener('click',()=>connect(true));
-$('bStart').addEventListener('click',()=>{pending.push(pressBtn(2))});
+$('bStart').addEventListener('click',()=>{
+  if(finished)resetRace();               // nouvelle course après une arrivée
+  if(!Object.keys(cars).length)armed=true; // la coupure ne vaut que pour une course lancée d'ici ou par les feux
+  pending.push(pressBtn(2));
+});
 $('bReset').addEventListener('click',resetRace);
 $('bDemo').addEventListener('click',()=>demoTimer?stopDemo():startDemo());
 $('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
