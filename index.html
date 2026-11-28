@@ -85,7 +85,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.2</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.3</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -334,22 +334,26 @@ async function connect(all){
     keepAwake();running=true;loop();
   }catch(e){setPill('','Déconnecté');if(e.name!=='NotFoundError')showMsg('Connexion impossible : '+e.message)}
 }
-async function write(bytes){
-  if(outCh.properties.writeWithoutResponse&&outCh.writeValueWithoutResponse)return outCh.writeValueWithoutResponse(bytes);
+async function write(bytes,important){
+  if(!important&&outCh.properties.writeWithoutResponse&&outCh.writeValueWithoutResponse)return outCh.writeValueWithoutResponse(bytes);
   if(outCh.writeValueWithResponse)return outCh.writeValueWithResponse(bytes);
   return outCh.writeValue(bytes);
 }
 let st={polls:0,answers:0,timeouts:0,rtt:0,timers:0},stT=performance.now();
 async function loop(){
-  // interroge la CU en continu ; n'attend jamais plus de 150 ms une réponse
+  // interroge la CU en continu ; n'attend jamais plus de 250 ms une réponse
   while(running){
     const data=pending.length?pending.shift():new Uint8Array([63]); // '?' = interrogation
     const t0=performance.now();st.polls++;
     try{
       const got=new Promise(r=>{waiter=()=>{st.answers++;st.rtt+=performance.now()-t0;r()};
-        setTimeout(()=>{if(waiter){waiter=null;st.timeouts++;r()}},150)});
-      await write(data);await got;
-    }catch(e){await new Promise(r=>setTimeout(r,100))}
+        setTimeout(()=>{if(waiter){waiter=null;st.timeouts++;r()}},250)});
+      await write(data,data.length>1);await got;
+    }catch(e){
+      waiter=null;
+      if(data.length>1&&(data.r=(data.r||0)+1)<5){pending.unshift(data);addLog('→ commande non envoyée, nouvel essai')}  // ne jamais perdre un Start
+      await new Promise(r=>setTimeout(r,150));
+    }
     const now=performance.now();
     if(now-stT>2000){
       const sec=(now-stT)/1000;
