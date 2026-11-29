@@ -55,6 +55,30 @@ h1 .ver{font:500 15px/1 Barlow,sans-serif;color:var(--mute);vertical-align:middl
 .done{color:var(--ok);font-weight:600}
 .flash{animation:fl .7s}
 @keyframes fl{from{background:#3a2a52}}
+.champ{margin-top:26px;padding-top:18px;border-top:2px solid var(--line)}
+.champ h2{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0 0 6px}
+.crow{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.crow:first-child{border-color:#f5c40066}
+.races{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--mute)}
+.races li{padding:8px 12px;background:var(--panel);border-radius:10px;overflow-wrap:anywhere}
+.rec{color:#f5c400;font-weight:600}
+.solo{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.solo.win{animation:win 1.2s}
+@keyframes win{from{background:#4a3c00;border-color:#f5c400}}
+.sotop{display:flex;justify-content:space-between;gap:10px;color:var(--mute);font-size:15px}
+.sotop span:first-child{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.soclock{font:700 clamp(64px,22vw,120px)/1 "Barlow Condensed",sans-serif;text-align:center;margin:8px 0 6px}
+.ghost{height:10px;background:#000;border-radius:5px;overflow:hidden}
+.ghost i{display:block;height:100%;width:0;background:var(--ok);border-radius:5px}
+.ghost.over i{background:var(--red)}
+.sogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.sogrid div{display:grid;gap:2px}
+.sogrid small{font-size:13px;color:var(--mute)}
+.sogrid b{font:600 26px/1.05 "Barlow Condensed",sans-serif}
+.up{color:var(--red)}.down{color:var(--ok)}
+#soDelta{font:600 17px/1 "Barlow Condensed",sans-serif}
+.sohist{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.sohist span{font:500 15px/1 "Barlow Condensed",sans-serif;padding:6px 8px;border-radius:8px;background:#000;white-space:nowrap}
 .empty{padding:28px 16px;text-align:center;color:var(--mute);background:var(--panel);border:1px dashed var(--line);border-radius:12px}
 .ctrl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 button,select,input{font:inherit;font-size:16px;color:var(--ink)}
@@ -90,7 +114,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.7</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.9</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -101,6 +125,18 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
   </div>
   <div id="finish" class="finish"><span>🏁 Arrivée · « Remettre à zéro » pour relancer</span></div>
 
+  <section id="solo" class="solo" hidden aria-live="polite">
+    <div class="sotop"><span id="soName">Fais rouler une voiture…</span><span>Tour <b id="soLaps" class="num">0</b></span></div>
+    <div id="soClock" class="soclock num">0.0</div>
+    <div class="ghost" title="Progression par rapport à ton record"><i id="soGhost"></i></div>
+    <div class="sogrid">
+      <div><small>Dernier tour</small><b id="soLast" class="num">—</b><span id="soDelta" class="num"></span></div>
+      <div><small>Ton record</small><b id="soRef" class="num">—</b></div>
+      <div><small>Meilleur de la séance</small><b id="soBest" class="num">—</b></div>
+      <div><small>Record du circuit</small><b id="soCirc" class="num">—</b></div>
+    </div>
+    <div id="soHist" class="sohist"></div>
+  </section>
   <div id="tower" class="tower"></div>
 
   <div class="ctrl">
@@ -113,10 +149,24 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 
   <div class="mode">
     <label for="mode">Course</label>
-    <select id="mode"><option value="free">Essais libres</option><option value="laps">Course en tours</option></select>
+    <select id="mode"><option value="free">Essais libres</option><option value="laps">Course en tours</option><option value="solo">Solo : battre mon record</option></select>
     <input id="nLaps" type="number" min="1" max="999" value="10" aria-label="Nombre de tours">
     <span>tours</span>
   </div>
+
+
+  <section class="champ" aria-labelledby="champH">
+    <h2 id="champH">Championnat</h2>
+    <p id="champRec" class="info" style="margin:0 2px 10px"></p>
+    <div id="champTable" class="tower"></div>
+    <ul id="champRaces" class="races"></ul>
+    <p id="champOthers" class="note"></p>
+    <p class="note">Points : 10, 8, 6, 4, 2, 1 de la 1re à la 6e place, +1 pour le meilleur tour de la course. Seules les courses « en tours » faites connecté au circuit comptent (pas la démo). Tout est gardé sur ce téléphone.</p>
+    <div class="ctrl">
+      <button id="bNewChamp">Nouveau championnat</button>
+      <button id="bClearRec">Effacer les records</button>
+    </div>
+  </section>
 
   <details>
     <summary>Pilotes et réglages</summary>
@@ -126,6 +176,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
     <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
     <label class="chk"><input id="voice" type="checkbox" checked> Annonces vocales (meilleur tour, dernier tour, vainqueur)</label>
+    <label class="chk"><input id="soloVoice" type="checkbox" checked> En solo, annoncer chaque tour et l'écart avec le record</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
     <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
@@ -150,7 +201,7 @@ const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d
 
 let lv=store.get('levels',{});  // {addr:{v:0-15,f:0-15}} : derniers réglages envoyés depuis l'app
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),lastLapSaid=false;
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),lastLapSaid=false,curRace=null;
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
@@ -238,6 +289,7 @@ function onMsg(bytes){
   const minLap=(parseFloat($('minLap').value)||1)*1000;
   if(lap<minLap){logLap(m.addr,'ignoré '+fmt(lap));return}   // double détection
   // passage(s) manqué(s) : un tour qui dure 2 ou 3 fois le tour habituel compte pour 2 ou 3 tours
+  const refBefore=soloRef(c);let saidRecord=false;                       // record à battre, avant ce tour
   let n=1;
   if($('fill').checked&&c.recent.length){
     const r=[...c.recent].sort((a,b)=>a-b)[Math.floor(c.recent.length/2)],k=Math.round(lap/r);
@@ -246,6 +298,7 @@ function onMsg(bytes){
   if(n>1){
     for(let j=1;j<n;j++)c.times.push(c.lastT+Math.round(lap*j/n));
     c.times.push(T);c.lastT=T;c.lastRecv=now;c.laps+=n;c.last=null;c.pb=false;
+    if(running){recFor(who(m.addr)).laps+=n;saveRecs()}
     logLap(m.addr,`${n} tours d'un coup (${fmt(lap)}) : ${n-1} passage(s) manqué(s) compensé(s)`);
   }else{
     logLap(m.addr,'tour '+(c.laps+1)+' '+fmt(lap));
@@ -253,8 +306,15 @@ function onMsg(bytes){
     c.recent.push(lap);if(c.recent.length>5)c.recent.shift();
     c.pb=false;
     if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
+    if(running){                                     // records : seulement en vraie course (pas en démo)
+      const R=recFor(who(m.addr)),cb=circuitBest();
+      R.laps++;
+      if(R.best===null||lap<R.best){R.best=lap;R.date=Date.now()}
+      if(cb&&lap<cb.best){saidRecord=true;Object.values(cars).forEach(x=>x.rec=false);c.rec=true;say(`Record du circuit ! ${who(m.addr)}, ${secs(lap)} secondes`)}
+      saveRecs();
+    }
     if(bestAll===null||lap<bestAll.t){
-      if(bestAll!==null)say(`Meilleur tour, ${who(m.addr)}, ${secs(lap)} secondes`);
+      if(bestAll!==null&&!saidRecord&&!isSolo())say(`Meilleur tour, ${who(m.addr)}, ${secs(lap)} secondes`);
       bestAll={t:lap,addr:m.addr};
     }
   }
@@ -267,7 +327,9 @@ function onMsg(bytes){
       if(!finished&&$('cut').checked&&running){pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
       finished=true;
     }else if(!lastLapSaid&&c.laps===target-1&&c.laps===leader){lastLapSaid=true;say('Dernier tour !')}
+    if(finished&&running)saveRace(target);
   }
+  if(isSolo()&&n===1)soloLap(c,lap,refBefore,saidRecord);
   c.flash=true;beep(c.pb);render();
 }
 function raceTarget(){return $('mode').value==='laps'?Math.max(1,parseInt($('nLaps').value)||10):0}
@@ -277,7 +339,9 @@ function order(){
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(3);
 function render(){
   const list=order(),lead=list[0],target=raceTarget();
-  $('raceInfo').innerHTML=target?`Course : <strong>${lead?Math.min(lead.laps,target):0}</strong> / ${target} tours`:'Essais libres';
+  $('solo').hidden=!isSolo();
+  $('nLaps').disabled=$('mode').value!=='laps';
+  $('raceInfo').innerHTML=isSolo()?'Solo : bats ton record au tour':target?`Course : <strong>${lead?Math.min(lead.laps,target):0}</strong> / ${target} tours`:'Essais libres';
   $('bestAll').textContent=bestAll?`${fmt(bestAll.t)} · ${names[bestAll.addr]||'#'+(bestAll.addr+1)}`:'—';
   $('finish').style.display=finished?'block':'none';
   if(!list.length){$('tower').innerHTML='<div class="empty">En attente du premier passage sur la ligne…<br>Les voitures apparaissent ici dès qu\'elles franchissent la ligne d\'arrivée.</div>';return}
@@ -288,7 +352,7 @@ function render(){
     return `<div class="row${i?'':' lead'}${c.flash?' flash':''}">
       <div class="pos">${i+1}</div><div class="stripe" style="background:${COLORS[c.addr]||'#888'}"></div>
       <div class="who"><div class="name">${esc(names[c.addr]||'Voiture '+(c.addr+1))}</div>
-        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${pit?'<span>Aux stands</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
+        <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${pit?'<span>Aux stands</span>':''}${c.rec?'<span class="rec">Record du circuit</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
         ${fuel!=null?`<div class="fuel" title="Carburant"><i style="width:${Math.round(fuel/15*100)}%"></i></div>`:''}</div>
       <div class="right"><div class="laps num">${c.laps}<small> ${c.laps>1?"tours":"tour"}</small></div><div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div><div class="gap num">${i?gap:'Leader'}</div></div></div>`}).join('');
   list.forEach(c=>c.flash=false);
@@ -298,7 +362,94 @@ function setLamp(v){
   const on=v>=2&&v<=6?v-1:0;   // 1 = Start appuyé (feux éteints), 2..6 = 1 à 5 feux
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
 }
-function resetRace(){lastLapSaid=false;cars={};bestAll=null;finished=false;seen=new Set();render()}
+function resetRace(){lastLapSaid=false;curRace=null;soloAddr=null;soloHist=[];if($('soClock'))$('soClock').textContent='0.0';cars={};bestAll=null;finished=false;seen=new Set();render()}
+
+/* ---------- championnat et records (gardés sur ce téléphone) ---------- */
+const PTS=[10,8,6,4,2,1];   // points de la 1re à la 6e place, +1 pour le meilleur tour de la course
+let recs=store.get('recs',{}),champ=store.get('champ',{races:[]});
+function recFor(n){return recs[n]||(recs[n]={best:null,laps:0,date:null})}
+function saveRecs(){store.set('recs',recs);drawChamp()}
+function circuitBest(){let b=null;for(const[n,r]of Object.entries(recs))if(r.best!==null&&(!b||r.best<b.best||(r.best===b.best&&(r.date||0)<b.date)))b={name:n,best:r.best,date:r.date||0};return b}
+function saveRace(target){
+  const list=order(),fast=bestAll?who(bestAll.addr):null;
+  const results=list.map(c=>({name:who(c.addr),laps:c.laps,best:c.best}));
+  if(!curRace){curRace={date:Date.now(),target,results,fast};champ.races.push(curRace)}
+  else{curRace.results=results;curRace.fast=fast}
+  store.set('champ',champ);drawChamp();
+}
+function standings(){
+  const t={};const g=n=>t[n]||(t[n]={name:n,pts:0,wins:0,races:0,pod:0});
+  for(const r of champ.races){
+    r.results.forEach((x,i)=>{const e=g(x.name);e.races++;e.pts+=PTS[i]||0;if(i===0)e.wins++;if(i<3)e.pod++});
+    if(r.fast&&r.results.some(x=>x.name===r.fast))g(r.fast).pts+=1;
+  }
+  return Object.values(t).sort((a,b)=>b.pts-a.pts||b.wins-a.wins||a.name.localeCompare(b.name));
+}
+const day=d=>new Date(d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' '+new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+function drawChamp(){
+  const st=standings(),cb=circuitBest();
+  $('champRec').innerHTML=cb?`Record du circuit : <strong class="num">${fmt(cb.best)}</strong> · ${esc(cb.name)}`:'Pas encore de record : il se fait en course, connecté au circuit.';
+  $('champTable').innerHTML=st.length?st.map((e,i)=>{const r=recs[e.name];return `<div class="crow">
+    <div class="pos">${i+1}</div>
+    <div class="who"><div class="name">${esc(e.name)}</div>
+      <div class="sub"><span>${e.wins} victoire${e.wins>1?'s':''}</span><span>${e.pod} podium${e.pod>1?'s':''}</span><span>${e.races} course${e.races>1?'s':''}</span><span>Record <b class="num pb">${fmt(r&&r.best)}</b></span></div></div>
+    <div class="right"><div class="laps num">${e.pts}<small> pts</small></div></div></div>`}).join(''):'<div class="empty">Aucune course terminée pour l\'instant.<br>Lance une « Course en tours » : le classement se remplit à l\'arrivée.</div>';
+  const last=champ.races.slice(-5).reverse();
+  $('champRaces').innerHTML=last.map(r=>`<li><span class="num">${day(r.date)}</span> · ${r.target} tours · 🏆 ${esc(r.results[0]?r.results[0].name:'—')}${r.fast?` · meilleur tour ${esc(r.fast)}`:''}</li>`).join('');
+  $('champRaces').style.display=last.length?'':'none';
+  const others=Object.entries(recs).filter(([n])=>!st.some(e=>e.name===n));
+  $('champOthers').innerHTML=others.length?'Records hors championnat : '+others.map(([n,r])=>`${esc(n)} <span class="num">${fmt(r.best)}</span>`).join(' · '):'';
+}
+function twoStep(btn,label,action){
+  let armed=false,tm;
+  btn.addEventListener('click',()=>{
+    if(!armed){armed=true;btn.textContent='Sûr ? Touche encore';tm=setTimeout(()=>{armed=false;btn.textContent=label},3000);return}
+    clearTimeout(tm);armed=false;btn.textContent=label;action();
+  });
+}
+
+/* ---------- mode solo : battre son record au tour ---------- */
+let soloAddr=null,soloHist=[];
+const isSolo=()=>$('mode').value==='solo';
+function soloRef(c){const r=recs[who(c.addr)];return r&&r.best!==null?r.best:c.best} // en démo : meilleur de la séance
+const sgn=d=>(d>0?'+':'−')+(Math.abs(d)/1000).toFixed(3);
+function soloLap(c,lap,ref,saidRecord){
+  soloAddr=c.addr;
+  const d=ref!=null?lap-ref:null;
+  soloHist.unshift({lap,d});if(soloHist.length>10)soloHist.pop();
+  if(d!==null&&d<0){
+    if(!saidRecord)say(`Record battu ! ${secs(lap)} secondes`);
+    const p=$('solo');p.classList.remove('win');void p.offsetWidth;p.classList.add('win');
+  }else if($('soloVoice').checked){
+    say(d===null?`${secs(lap)} secondes`:`${secs(lap)}, plus ${(d/1000).toFixed(1).replace('.',',')}`);
+  }
+  $('soDelta').textContent=d===null?'':' '+sgn(d);$('soDelta').className='num '+(d===null?'':d<0?'down':'up');
+  drawSolo();
+}
+function drawSolo(){
+  if(!isSolo())return;
+  const c=soloAddr!=null?cars[soloAddr]:null,cb=circuitBest();
+  $('soCirc').textContent=cb?fmt(cb.best):'—';
+  if(!c){$('soName').textContent='Fais rouler une voiture…';return}
+  const ref=soloRef(c);
+  $('soName').textContent=who(c.addr);$('soLaps').textContent=c.laps;
+  $('soLast').textContent=fmt(c.last);$('soRef').textContent=fmt(ref);$('soBest').textContent=fmt(c.best);
+  $('soHist').innerHTML=soloHist.map(h=>`<span class="${h.d===null?'':h.d<0?'down':'up'}">${fmt(h.lap)}${h.d===null?'':' '+sgn(h.d)}</span>`).join('');
+}
+function soloTick(){
+  if(isSolo()){
+    if(soloAddr===null){const any=Object.values(cars).filter(x=>x.lastRecv!=null).sort((a,b)=>b.lastRecv-a.lastRecv)[0];if(any){soloAddr=any.addr;drawSolo()}}
+    const c=soloAddr!=null?cars[soloAddr]:null;
+    if(c&&c.lastRecv!=null&&!c.done){
+      const el=performance.now()-c.lastRecv,ref=soloRef(c);
+      $('soClock').textContent=(el/1000).toFixed(1);
+      const g=$('soGhost').parentNode;
+      $('soGhost').style.width=ref?Math.min(100,el/ref*100)+'%':'0';
+      g.classList.toggle('over',!!ref&&el>ref);
+    }
+  }
+  requestAnimationFrame(soloTick);
+}
 
 /* ---------- son, voix, veille ---------- */
 const who=a=>names[a]||('Voiture '+(a+1));
@@ -406,14 +557,16 @@ $('bStart').addEventListener('click',()=>{pending.push(pressBtn(2))});
 $('bReset').addEventListener('click',resetRace);
 $('bDemo').addEventListener('click',()=>demoTimer?stopDemo():startDemo());
 $('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
-$('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finished=false;render()});
+$('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finished=false;render();drawSolo()});
 $('nLaps').addEventListener('change',()=>{store.set('laps',$('nLaps').value);render()});
 $('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
 $('cut').checked=store.get('cut',true);
-for(const id of ['fill','firstLap','voice']){$(id).checked=store.get(id,id!=='firstLap');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
+for(const id of ['fill','firstLap','voice','soloVoice']){$(id).checked=store.get(id,id!=='firstLap');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
 $('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
-drawNames();render();
+twoStep($('bNewChamp'),'Nouveau championnat',()=>{champ={races:[]};curRace=null;store.set('champ',champ);drawChamp()});
+twoStep($('bClearRec'),'Effacer les records',()=>{recs={};saveRecs()});
+drawNames();drawChamp();render();drawSolo();requestAnimationFrame(soloTick);
 }
 </script>
 </body>
