@@ -164,7 +164,7 @@ body.tv .races{display:none}
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v3.1</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v3.2</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -224,7 +224,7 @@ body.tv .races{display:none}
     <div id="names" class="names"></div>
     <label class="chk"><input id="minLap" type="number" min="0.3" max="30" step="0.5" value="1" style="width:80px;height:44px"> Tour minimum (secondes) : un passage plus rapide est ignoré</label>
     <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
-    <label class="chk"><input id="reOn" type="number" min="0" max="60" step="1" value="5" style="width:80px;height:44px"> Rallumer la piste après (secondes, 0 = jamais)</label>
+    <label class="chk"><input id="reOn" type="number" min="0" max="60" step="1" value="2" style="width:80px;height:44px"> Rallumer la piste après (secondes, 0 = jamais)</label>
     <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
     <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
     <label class="chk"><input id="voice" type="checkbox" checked> Annonces vocales (meilleur tour, dernier tour, vainqueur)</label>
@@ -649,7 +649,7 @@ $('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
 $('cut').checked=store.get('cut',true);
 for(const id of ['fill','firstLap','voice','soloVoice']){$(id).checked=store.get(id,id!=='firstLap');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
 $('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
-$('reOn').value=store.get('reOn',5);$('reOn').addEventListener('change',()=>store.set('reOn',$('reOn').value));
+$('reOn').value=store.get('reOn',2);$('reOn').addEventListener('change',()=>store.set('reOn',$('reOn').value));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
 twoStep($('bNewChamp'),'Nouveau championnat',()=>{champ={races:[]};curRace=null;store.set('champ',champ);drawChamp()});
 twoStep($('bClearRec'),'Effacer les records',()=>{recs={};saveRecs()});
