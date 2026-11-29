@@ -108,13 +108,63 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 .finish{margin:10px 0;padding:12px;border-radius:12px;text-align:center;font:700 22px/1.1 "Barlow Condensed",sans-serif;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/20px 20px;display:none}
 .finish span{background:var(--bg);padding:4px 12px;border-radius:8px}
 @media(max-width:420px){.ctrl{grid-template-columns:1fr}.names{grid-template-columns:1fr}.row{grid-template-columns:28px 5px minmax(0,1fr) auto;gap:8px;padding:9px 10px}.pos{font-size:24px}}
+
+/* ---------- mode télé : à recopier sur la télé (AirPlay, câble), téléphone à l'horizontale ---------- */
+.tvbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#000d}
+.tvbar[hidden]{display:none}
+.tvbar button{flex:1 1 160px;max-width:260px}
+.tvhint{display:none}
+body.tv .wrap{max-width:none;padding:2vh 3vw 3vh}
+body.tv h1{font-size:6vh}
+body.tv .pill{font-size:2.6vh;padding:.6vh 1.6vh}
+body.tv .ctrl,body.tv #msg,body.tv .mode,body.tv details,body.tv .note,body.tv .champ .ctrl{display:none}
+body.tv .lights{display:none}
+body.tv .lights.lit{display:flex;position:fixed;z-index:15;left:50%;top:50%;transform:translate(-50%,-50%);padding:4vh 4vw;gap:3vw;margin:0}
+body.tv .lights b{width:15vh}
+body.tv .info{font-size:4.5vh;margin:1vh 0 1.5vh}
+body.tv .finish{font-size:6vh;margin:0 0 1.5vh;padding:1.5vh}
+body.tv .tower{gap:1.2vh}
+body.tv .row,body.tv .crow{padding:1vh 2vw;border-radius:2vh;gap:2vw}
+body.tv .row{grid-template-columns:8vh 1.4vh minmax(0,1fr) auto}
+body.tv .crow{grid-template-columns:8vh minmax(0,1fr) auto}
+body.tv .pos{font-size:7.5vh}
+body.tv .name{font-size:5.5vh}
+body.tv .sub{font-size:3.2vh;gap:2.5vw}
+body.tv .fuel{height:1vh;margin-top:.8vh}
+body.tv .right{display:flex;align-items:baseline;gap:3vw}
+body.tv .laps{font-size:9vh}
+body.tv .last{font-size:6.5vh;min-width:16vw;text-align:right}
+body.tv .gap{font-size:4vh;min-width:13vw;text-align:right}
+body.tv.many .row{padding:.6vh 2vw}
+body.tv.many .tower{gap:.8vh}
+body.tv.many .pos{font-size:6vh}
+body.tv.many .name{font-size:4.6vh}
+body.tv.many .sub{display:none}
+body.tv.many .laps{font-size:7vh}
+body.tv.many .last{font-size:5.5vh}
+body.tv.many .gap{font-size:3.6vh}
+body.tv .solo{padding:2vh 3vw;border-radius:2vh}
+body.tv .sotop{font-size:4.5vh}
+body.tv .soclock{font-size:36vh;margin:1vh 0}
+body.tv .ghost{height:2.2vh;border-radius:1.1vh}
+body.tv .sogrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:2vw;margin-top:2vh}
+body.tv .sogrid small{font-size:3vh}
+body.tv .sogrid b{font-size:7vh}
+body.tv #soDelta{font-size:4.5vh}
+body.tv .sohist{display:none}
+body.tv.solo-on .tower{display:none}
+body.tv .champ{display:none;margin-top:3vh;padding-top:2vh}
+body.tv.showchamp .champ{display:block}
+body.tv .champ h2{font-size:6vh}
+body.tv .races{display:none}
+@media(orientation:portrait){body.tv .tvhint{display:block;position:fixed;z-index:25;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));padding:12px;border-radius:12px;background:var(--red);color:#fff;font-weight:600;text-align:center}}
 @media(prefers-reduced-motion:reduce){.flash,.pill.wait i{animation:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.9</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v3.0</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -144,6 +194,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <button id="bStart" disabled>Départ / Stop (Start CU)</button>
     <button id="bReset">Remettre à zéro</button>
     <button id="bDemo" class="full">Mode démo (sans circuit)</button>
+    <button id="bTv" class="full">Mode télé (pour la recopie d'écran)</button>
   </div>
   <div id="msg" class="msg"></div>
 
@@ -190,6 +241,12 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 
   <p class="note">Sur iPhone, ouvre cette page dans le navigateur Bluefy (Safari ne gère pas le Bluetooth web). Protocole d'après la bibliothèque libre carreralib.</p>
 </div>
+<div id="tvbar" class="tvbar" hidden>
+  <button id="tvStart" class="main">Départ / Stop</button>
+  <button id="tvReset">Remettre à zéro</button>
+  <button id="tvExit">Quitter le mode télé</button>
+</div>
+<div class="tvhint" role="status">Tourne le téléphone à l'horizontale</div>
 
 <script>
 {
@@ -340,6 +397,9 @@ const fmt=ms=>ms==null?'—':(ms/1000).toFixed(3);
 function render(){
   const list=order(),lead=list[0],target=raceTarget();
   $('solo').hidden=!isSolo();
+  document.body.classList.toggle('solo-on',isSolo());
+  document.body.classList.toggle('many',list.length>4);
+  document.body.classList.toggle('showchamp',$('mode').value==='laps'&&(finished||!list.length));
   $('nLaps').disabled=$('mode').value!=='laps';
   $('raceInfo').innerHTML=isSolo()?'Solo : bats ton record au tour':target?`Course : <strong>${lead?Math.min(lead.laps,target):0}</strong> / ${target} tours`:'Essais libres';
   $('bestAll').textContent=bestAll?`${fmt(bestAll.t)} · ${names[bestAll.addr]||'#'+(bestAll.addr+1)}`:'—';
@@ -361,6 +421,7 @@ function setLamp(v){
   startLamp=v;const L=$('lights');L.classList.toggle('go',false);
   const on=v>=2&&v<=6?v-1:0;   // 1 = Start appuyé (feux éteints), 2..6 = 1 à 5 feux
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
+  L.classList.toggle('lit',on>0);
 }
 function resetRace(){lastLapSaid=false;curRace=null;soloAddr=null;soloHist=[];if($('soClock'))$('soClock').textContent='0.0';cars={};bestAll=null;finished=false;seen=new Set();render()}
 
@@ -556,6 +617,24 @@ $('bAll').addEventListener('click',()=>connect(true));
 $('bStart').addEventListener('click',()=>{pending.push(pressBtn(2))});
 $('bReset').addEventListener('click',resetRace);
 $('bDemo').addEventListener('click',()=>demoTimer?stopDemo():startDemo());
+/* mode télé : un appui sur l'écran affiche la barre de commandes 5 s */
+let barT=null;
+function flashBar(){$('tvbar').hidden=false;clearTimeout(barT);barT=setTimeout(()=>{$('tvbar').hidden=true},5000)}
+function enterTv(){
+  document.body.classList.add('tv');keepAwake();
+  try{const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>{})}catch(e){}
+  render();drawSolo();flashBar();window.scrollTo(0,0);
+}
+function exitTv(){
+  document.body.classList.remove('tv');$('tvbar').hidden=true;clearTimeout(barT);
+  try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+}
+$('bTv').addEventListener('click',enterTv);
+$('tvExit').addEventListener('click',exitTv);
+$('tvStart').addEventListener('click',()=>{if(running)pending.push(pressBtn(2));flashBar()});
+$('tvReset').addEventListener('click',()=>{resetRace();flashBar()});
+document.addEventListener('click',e=>{if(document.body.classList.contains('tv')&&!e.target.closest('#tvbar,#bTv'))flashBar()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')exitTv()});
 $('mode').value=store.get('mode','free');$('nLaps').value=store.get('laps',10);
 $('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finished=false;render();drawSolo()});
 $('nLaps').addEventListener('change',()=>{store.set('laps',$('nLaps').value);render()});
