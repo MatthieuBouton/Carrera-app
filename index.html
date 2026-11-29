@@ -167,7 +167,7 @@ body.tv .races{display:none}
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v3.3</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v3.4</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -695,7 +695,7 @@ function exitTv(){
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
 }
 $('bTv').addEventListener('click',enterTv);
-$('castId').value=store.get('castId','');
+$('castId').value=store.get('castId','')||'17072859';   // identifiant de l'app Cast « Chrono Carrera »
 $('castId').addEventListener('change',()=>{store.set('castId',castAppId());$('castId').value=castAppId();showMsg("Identifiant Cast enregistré : recharge la page pour l'utiliser.")});
 $('bCast').addEventListener('click',()=>{
   if(!castReady)return;
