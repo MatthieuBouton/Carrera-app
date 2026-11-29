@@ -152,8 +152,10 @@ function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clear
 function onData(d){
   if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){return}}
   if(!d||d.v!==1)return;
-  if(d.type==='state')show(d);
-  else if(d.type==='evt'&&d.kind==='say'&&d.text)toast(String(d.text).slice(0,120));
+  try{
+    if(d.type==='state')show(d);
+    else if(d.type==='evt'&&d.kind==='say'&&d.text)toast(String(d.text).slice(0,120));
+  }catch(e){console.error(e)}   // un message bizarre ne doit jamais faire planter l'écran
 }
 window.__chronoShow=onData;                     // pour tester la page hors télé
 requestAnimationFrame(tick);
