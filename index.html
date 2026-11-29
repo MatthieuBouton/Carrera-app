@@ -90,7 +90,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v2.6</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v2.7</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -125,6 +125,7 @@ pre{font-size:13px;max-height:200px;overflow:auto;color:var(--mute);white-space:
     <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
     <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
     <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
+    <label class="chk"><input id="voice" type="checkbox" checked> Annonces vocales (meilleur tour, dernier tour, vainqueur)</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
     <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
@@ -149,7 +150,7 @@ const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d
 
 let lv=store.get('levels',{});  // {addr:{v:0-15,f:0-15}} : derniers réglages envoyés depuis l'app
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set();
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),lastLapSaid=false;
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
@@ -252,16 +253,20 @@ function onMsg(bytes){
     c.recent.push(lap);if(c.recent.length>5)c.recent.shift();
     c.pb=false;
     if(c.best===null||lap<c.best){c.best=lap;c.pb=true}
-    if(bestAll===null||lap<bestAll.t){bestAll={t:lap,addr:m.addr}}
+    if(bestAll===null||lap<bestAll.t){
+      if(bestAll!==null)say(`Meilleur tour, ${who(m.addr)}, ${secs(lap)} secondes`);
+      bestAll={t:lap,addr:m.addr};
+    }
   }
   const target=raceTarget();
   if(target){
     const leader=Math.max(...Object.values(cars).map(x=>x.laps));
     if(c.laps>=target||(finished&&leader>=target)){
       c.done=true;
+      if(!finished)say(`${who(m.addr)} remporte la course !`);
       if(!finished&&$('cut').checked&&running){pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
       finished=true;
-    }
+    }else if(!lastLapSaid&&c.laps===target-1&&c.laps===leader){lastLapSaid=true;say('Dernier tour !')}
   }
   c.flash=true;beep(c.pb);render();
 }
@@ -293,9 +298,21 @@ function setLamp(v){
   const on=v>=2&&v<=6?v-1:0;   // 1 = Start appuyé (feux éteints), 2..6 = 1 à 5 feux
   [...L.children].forEach((b,i)=>b.classList.toggle('on',i<on));
 }
-function resetRace(){cars={};bestAll=null;finished=false;seen=new Set();render()}
+function resetRace(){lastLapSaid=false;cars={};bestAll=null;finished=false;seen=new Set();render()}
 
-/* ---------- son, veille ---------- */
+/* ---------- son, voix, veille ---------- */
+const who=a=>names[a]||('Voiture '+(a+1));
+const secs=ms=>(ms/1000).toFixed(1).replace('.',',');
+function say(t){
+  if(!$('voice').checked||!('speechSynthesis' in window))return;
+  try{const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.05;speechSynthesis.speak(u);addLog('🔊 '+t)}catch(e){}
+}
+let voiceReady=false;
+function unlockVoice(){ // iOS n'autorise la voix qu'après un appui
+  if(voiceReady||!('speechSynthesis' in window))return;voiceReady=true;
+  try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
+}
+document.addEventListener('click',unlockVoice,true);
 function beep(pb){
   if(!$('snd').checked)return;
   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();
@@ -393,7 +410,7 @@ $('mode').addEventListener('change',()=>{store.set('mode',$('mode').value);finis
 $('nLaps').addEventListener('change',()=>{store.set('laps',$('nLaps').value);render()});
 $('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
 $('cut').checked=store.get('cut',true);
-for(const id of ['fill','firstLap']){$(id).checked=store.get(id,id==='fill');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
+for(const id of ['fill','firstLap','voice']){$(id).checked=store.get(id,id!=='firstLap');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
 $('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
 drawNames();render();
