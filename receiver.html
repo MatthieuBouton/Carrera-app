@@ -91,7 +91,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(3);
 const sgn=d=>(d>0?'+':'−')+(Math.abs(d)/1000).toFixed(3);
 const col=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#888';   // couleur reçue : seulement un code hex
-let st=null,gotAt=0,lastSoloHist='';
+let st=null,gotAt=0,lastSoloHist='',lastHtml='';
 
 function show(s){
   if(!s||s.v!==1)return;
@@ -103,7 +103,7 @@ function show(s){
   $('finish').hidden=!s.finished||solo;
   const L=$('lights');L.classList.toggle('on',s.lamp>0);[...L.querySelectorAll('b')].forEach((b,i)=>b.classList.toggle('on',i<s.lamp));
   $('app').classList.toggle('many',(s.cars||[]).length>4);
-  if(solo){$('main').classList.remove('split');return drawSolo(s.solo)}
+  if(solo){$('main').classList.remove('split');lastHtml='';return drawSolo(s.solo)}
   const rows=(s.cars||[]).map((c,i)=>`<div class="row${i?'':' lead'}">
     <div class="pos">${i+1}</div><div class="stripe" style="background:${col(c.color)}"></div>
     <div><div class="name">${esc(c.name)}</div>
@@ -118,7 +118,8 @@ function show(s){
     <div class="pts num">${+e.pts||0}<small> pts</small></div></div>`).join('')}</div>`:'';
   const split=!!(champ&&rows);           // arrivée : résultats à gauche, championnat à droite
   $('main').classList.toggle('split',split);
-  $('main').innerHTML=split?`<div class="col">${rows}</div><div class="col">${champ}</div>`:(rows||`<div class="empty">En attente du premier passage sur la ligne…</div>`)+(!rows?champ:'');
+  const html=split?`<div class="col">${rows}</div><div class="col">${champ}</div>`:(rows||`<div class="empty">En attente du premier passage sur la ligne…</div>`)+(!rows?champ:'');
+  if(html!==lastHtml){lastHtml=html;$('main').innerHTML=html}   // ne redessine que si ça change
 }
 function drawSolo(so){
   if(!so){$('main').innerHTML='<div class="empty">Solo : fais rouler une voiture…</div>';return}
@@ -145,7 +146,6 @@ function tick(){                                // chrono solo en direct, recal�
     $('ghost').classList.toggle('over',!!ref&&el>ref);
   }
   $('stale').style.display=st&&performance.now()-gotAt>15000?'block':'none';
-  requestAnimationFrame(tick);
 }
 let toastT=null;
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),4000)}
@@ -158,7 +158,7 @@ function onData(d){
   }catch(e){console.error(e)}   // un message bizarre ne doit jamais faire planter l'écran
 }
 window.__chronoShow=onData;                     // pour tester la page hors télé
-requestAnimationFrame(tick);
+setInterval(tick,100);                          // 10 images/s suffisent, ménage la Mi Box
 
 if(window.cast&&cast.framework){
   const ctx=cast.framework.CastReceiverContext.getInstance();
@@ -166,6 +166,7 @@ if(window.cast&&cast.framework){
   const o=new cast.framework.CastReceiverOptions();
   o.disableIdleTimeout=true;                    // pas de vidéo : ne pas se fermer tout seul
   o.skipPlayersLoad=true;
+  o.maxInactivity=3600;                         // téléphone en veille ou réseau lent : ne pas couper la session
   o.customNamespaces={[NS]:cast.framework.system.MessageType.JSON};
   ctx.start(o);
 }

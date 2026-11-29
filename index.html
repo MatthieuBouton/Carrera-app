@@ -167,7 +167,7 @@ body.tv .races{display:none}
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v3.5</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v3.6</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -571,7 +571,7 @@ function buildState(){
 function cars_get(a){return cars[a]}
 let castFails=0;
 function castSend(msg){
-  const fail=()=>{if(++castFails>=5){castFails=0;addLog('→ Cast : la télé ne répond plus, session fermée');castReset()}};
+  const fail=()=>{if(++castFails===10)addLog('→ Cast : la télé ne répond pas, nouvel essai au prochain message')};   // on ne coupe jamais la télé
   try{const p=castSession.sendMessage(CAST_NS,msg);if(p&&p.then)p.then(()=>{castFails=0},fail)}catch(e){fail()}
 }
 function castReset(){   // ferme une session bloquée (télé plantée, appli fermée…)
@@ -579,9 +579,9 @@ function castReset(){   // ferme une session bloquée (télé plantée, appli fe
   try{cast.framework.CastContext.getInstance().endCurrentSession(true)}catch(e){}
   castUi();
 }
-function castQueue(now){       // au plus ~6 envois par seconde ; ne bloque jamais le Bluetooth
+function castQueue(now){       // au plus ~3 envois par seconde ; ne bloque jamais le Bluetooth
   if(!castSession||castT)return;
-  castT=setTimeout(()=>{castT=null;if(castSession)castSend(buildState())},now?0:150);
+  castT=setTimeout(()=>{castT=null;if(castSession)castSend(buildState())},now?0:300);
 }
 function castEvent(o){if(castSession)castSend(Object.assign({v:1,type:'evt'},o))}
 
