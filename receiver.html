@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chrono Carrera · Télé</title>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+/* Écran télé du Chrono Carrera (récepteur Google Cast).
+   Ne parle pas au circuit : il affiche ce que le téléphone lui envoie. */
+:root{--bg:#121316;--panel:#1c1e22;--line:#2b2e34;--ink:#f3f3f1;--mute:#9a9da4;--red:#e10600;--best:#b25cff;--ok:#2fcf6b;--gold:#f5c400}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",Roboto,sans-serif}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{height:100%;display:flex;flex-direction:column;padding:3.5vh 4vw}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:3vw}
+h1{margin:0;font-size:6vh;font-weight:700;line-height:1}
+h1 span{color:var(--red)}
+.info{display:flex;justify-content:space-between;gap:3vw;font-size:4.2vh;color:var(--mute);margin:1.2vh 0 2vh}
+.info b{color:var(--ink)}.info .best{color:var(--best)}
+main{flex:1;display:flex;flex-direction:column;gap:1.3vh}
+.row{display:grid;grid-template-columns:8vh 1.4vh minmax(0,1fr) 15vw 18vw 14vw;align-items:center;gap:2vw;background:var(--panel);border:1px solid var(--line);border-radius:2vh;padding:1.2vh 2vw}
+.row.lead{border-color:#4a505c}
+.pos{font-size:7.5vh;font-weight:700;text-align:center}
+.stripe{align-self:stretch;border-radius:.7vh}
+.name{font-size:5.6vh;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{display:flex;gap:2.5vw;font-size:3.2vh;color:var(--mute)}
+.sub .pb{color:var(--best)}.sub .rec{color:var(--gold);font-weight:600}.sub .done{color:var(--ok);font-weight:600}
+.fuel{height:1vh;background:#000;border-radius:.5vh;overflow:hidden;margin-top:.8vh}
+.fuel i{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--gold) 35%,var(--ok) 70%)}
+.laps{font-size:9vh;font-weight:700;text-align:right}.laps small{font-size:3.4vh;color:var(--mute);font-weight:500}
+.last{font-size:6.5vh;font-weight:600;text-align:right}.last.pb{color:var(--best)}
+.gap{font-size:4vh;color:var(--mute);text-align:right}
+.many .row{padding:.7vh 2vw}.many main{gap:.8vh}.many .pos{font-size:6vh}.many .name{font-size:4.6vh}.many .sub{display:none}.many .laps{font-size:7vh}.many .last{font-size:5.5vh}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:2.5vw;align-items:start}
+.split .col{display:flex;flex-direction:column;gap:1vh}
+.split .row{grid-template-columns:6vh 1vh minmax(0,1fr) 10vw;padding:.8vh 1.5vw}
+.split .row .last,.split .row .gap,.split .fuel{display:none}
+.split .pos{font-size:6vh}.split .name{font-size:4.6vh}.split .laps{font-size:6.5vh}
+.split .champ h2{margin:0 0 1vh}
+.split .crow{grid-template-columns:6vh minmax(0,1fr) 11vw;padding:.8vh 1.5vw}
+.split .crow .pts{font-size:6vh}
+.empty{flex:1;display:grid;place-items:center;text-align:center;font-size:5vh;color:var(--mute);border:2px dashed var(--line);border-radius:3vh;padding:4vh}
+.finish{font-size:6vh;font-weight:700;text-align:center;padding:1.5vh;border-radius:2vh;margin-bottom:1.5vh;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/4vh 4vh}
+.finish span{background:var(--bg);padding:.6vh 2vw;border-radius:1.2vh}
+/* solo */
+.solo{flex:1;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:2.5vh;padding:2.5vh 3vw}
+.solo.win{animation:win 1.4s}
+@keyframes win{from{background:#4a3c00;border-color:var(--gold)}}
+.sotop{display:flex;justify-content:space-between;font-size:4.8vh;color:var(--mute)}.sotop b{color:var(--ink)}
+.clock{flex:1;display:grid;place-items:center;font-size:36vh;font-weight:700;line-height:1}
+.ghost{height:2.4vh;background:#000;border-radius:1.2vh;overflow:hidden}.ghost i{display:block;height:100%;width:0;background:var(--ok)}.ghost.over i{background:var(--red)}
+.sogrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2vw;margin-top:2.4vh}
+.sogrid small{display:block;font-size:3vh;color:var(--mute)}.sogrid b{font-size:7vh}
+.up{color:var(--red)}.down{color:var(--ok)}
+.delta{display:block;font-size:4.4vh}
+.sub span{white-space:nowrap}
+/* championnat */
+.champ h2{margin:2vh 0 1vh;font-size:5.4vh}
+.crow{display:grid;grid-template-columns:8vh minmax(0,1fr) 20vw;align-items:center;gap:2vw;background:var(--panel);border:1px solid var(--line);border-radius:2vh;padding:1vh 2vw;margin-bottom:1vh}
+.crow:first-of-type{border-color:#f5c40066}
+.crow .pts{font-size:7vh;font-weight:700;text-align:right}.crow .pts small{font-size:3.4vh;color:var(--mute)}
+/* feux + annonces */
+.lights{position:fixed;inset:0;display:none;place-items:center;background:#0009;z-index:5}
+.lights.on{display:grid}
+.lights div{display:flex;gap:3vw;background:#000;padding:5vh 5vw;border-radius:4vh}
+.lights b{width:16vh;height:16vh;border-radius:50%;background:#2a0a0a}
+.lights b.on{background:radial-gradient(circle at 40% 35%,#ff8b80,var(--red) 55%,#7a0300);box-shadow:0 0 5vh #e10600aa}
+.toast{position:fixed;left:50%;bottom:6vh;transform:translateX(-50%);max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#000e;border:2px solid var(--gold);color:var(--ink);font-size:6vh;font-weight:700;padding:2vh 4vw;border-radius:2.5vh;text-align:center;opacity:0;transition:opacity .3s;z-index:6}
+.toast.on{opacity:1}
+.wait{position:fixed;inset:0;display:grid;place-items:center;text-align:center;font-size:5vh;color:var(--mute)}
+.stale{position:fixed;top:2vh;right:3vw;font-size:3vh;color:var(--gold);display:none}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header><h1>Chrono <span>Carrera</span></h1><span id="info2" class="info" style="margin:0"></span></header>
+  <div class="info"><span id="info"></span><span>Meilleur tour : <b id="best" class="best num">—</b></span></div>
+  <div id="finish" class="finish" hidden><span>🏁 Arrivée</span></div>
+  <main id="main"><div class="empty">En attente du téléphone…</div></main>
+</div>
+<div id="lights" class="lights"><div><b></b><b></b><b></b><b></b><b></b></div></div>
+<div id="toast" class="toast" role="status"></div>
+<div id="stale" class="stale">Connexion au téléphone perdue ?</div>
+
+<script>
+{
+const NS='urn:x-cast:fr.chronocarrera';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=ms=>ms==null?'—':(ms/1000).toFixed(3);
+const sgn=d=>(d>0?'+':'−')+(Math.abs(d)/1000).toFixed(3);
+const col=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#888';   // couleur reçue : seulement un code hex
+let st=null,gotAt=0,lastSoloHist='';
+
+function show(s){
+  if(!s||s.v!==1)return;
+  st=s;gotAt=performance.now();
+  const solo=s.mode==='solo';
+  $('info').textContent=s.info||'';
+  $('best').textContent=s.bestAll?`${fmt(s.bestAll.t)} · ${s.bestAll.name}`:'—';
+  $('info2').textContent=s.record?`Record du circuit : ${fmt(s.record.best)} · ${s.record.name}`:'';
+  $('finish').hidden=!s.finished||solo;
+  const L=$('lights');L.classList.toggle('on',s.lamp>0);[...L.querySelectorAll('b')].forEach((b,i)=>b.classList.toggle('on',i<s.lamp));
+  $('app').classList.toggle('many',(s.cars||[]).length>4);
+  if(solo){$('main').classList.remove('split');return drawSolo(s.solo)}
+  const rows=(s.cars||[]).map((c,i)=>`<div class="row${i?'':' lead'}">
+    <div class="pos">${i+1}</div><div class="stripe" style="background:${col(c.color)}"></div>
+    <div><div class="name">${esc(c.name)}</div>
+      <div class="sub"><span>Meilleur <b class="num pb">${fmt(c.best)}</b></span>${c.pit?'<span>Aux stands</span>':''}${c.rec?'<span class="rec">Record du circuit</span>':''}${c.done?'<span class="done">Arrivé</span>':''}</div>
+      ${c.fuel!=null?`<div class="fuel"><i style="width:${Math.round(Math.max(0,Math.min(15,+c.fuel))/15*100)}%"></i></div>`:''}</div>
+    <div class="laps num">${+c.laps||0}<small> ${c.laps>1?'tours':'tour'}</small></div>
+    <div class="last num${c.pb?' pb':''}">${fmt(c.last)}</div>
+    <div class="gap num">${esc(c.gap)}</div></div>`).join('');
+  const showChamp=s.mode==='laps'&&(s.finished||!rows)&&(s.champ||[]).length;
+  const champ=showChamp?`<div class="champ"><h2>Championnat</h2>${s.champ.map((e,i)=>`<div class="crow"><div class="pos">${i+1}</div>
+    <div><div class="name">${esc(e.name)}</div><div class="sub"><span>${+e.wins||0} victoire${e.wins>1?'s':''}</span><span>${+e.races||0} course${e.races>1?'s':''}</span></div></div>
+    <div class="pts num">${+e.pts||0}<small> pts</small></div></div>`).join('')}</div>`:'';
+  const split=!!(champ&&rows);           // arrivée : résultats à gauche, championnat à droite
+  $('main').classList.toggle('split',split);
+  $('main').innerHTML=split?`<div class="col">${rows}</div><div class="col">${champ}</div>`:(rows||`<div class="empty">En attente du premier passage sur la ligne…</div>`)+(!rows?champ:'');
+}
+function drawSolo(so){
+  if(!so){$('main').innerHTML='<div class="empty">Solo : fais rouler une voiture…</div>';return}
+  if(!$('clock')){$('main').innerHTML=`<section id="solo" class="solo">
+    <div class="sotop"><b id="soName"></b><span>Tour <b id="soLaps" class="num"></b></span></div>
+    <div id="clock" class="clock num">0.0</div>
+    <div class="ghost" id="ghost"><i id="ghostBar"></i></div>
+    <div class="sogrid"><div><small>Dernier tour</small><b id="soLast" class="num"></b><span id="soDelta" class="delta num"></span></div>
+      <div><small>Ton record</small><b id="soRef" class="num"></b></div>
+      <div><small>Meilleur de la séance</small><b id="soBest" class="num"></b></div>
+      <div><small>Record du circuit</small><b id="soCirc" class="num"></b></div></div></section>`}
+  $('soName').textContent=so.name;$('soLaps').textContent=so.laps;
+  $('soLast').textContent=fmt(so.last);$('soRef').textContent=fmt(so.ref);$('soBest').textContent=fmt(so.best);
+  $('soCirc').textContent=st.record?fmt(st.record.best):'—';
+  const d=so.delta;$('soDelta').textContent=d==null?'':sgn(d);$('soDelta').className='delta num '+(d==null?'':d<0?'down':'up');
+  const h=JSON.stringify(so.hist||[]);
+  if(h!==lastSoloHist){if(lastSoloHist&&d!=null&&d<0){const p=$('solo');p.classList.remove('win');void p.offsetWidth;p.classList.add('win')}lastSoloHist=h}
+}
+function tick(){                                // chrono solo en direct, recalé à chaque message
+  if(st&&st.mode==='solo'&&st.solo&&st.solo.ago!=null&&!st.solo.done&&$('clock')){
+    const el=st.solo.ago+(performance.now()-gotAt),ref=st.solo.ref;
+    $('clock').textContent=(el/1000).toFixed(1);
+    $('ghostBar').style.width=ref?Math.min(100,el/ref*100)+'%':'0';
+    $('ghost').classList.toggle('over',!!ref&&el>ref);
+  }
+  $('stale').style.display=st&&performance.now()-gotAt>15000?'block':'none';
+  requestAnimationFrame(tick);
+}
+let toastT=null;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),4000)}
+function onData(d){
+  if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){return}}
+  if(!d||d.v!==1)return;
+  if(d.type==='state')show(d);
+  else if(d.type==='evt'&&d.kind==='say'&&d.text)toast(String(d.text).slice(0,120));
+}
+window.__chronoShow=onData;                     // pour tester la page hors télé
+requestAnimationFrame(tick);
+
+if(window.cast&&cast.framework){
+  const ctx=cast.framework.CastReceiverContext.getInstance();
+  ctx.addCustomMessageListener(NS,e=>onData(e.data));
+  const o=new cast.framework.CastReceiverOptions();
+  o.disableIdleTimeout=true;                    // pas de vidéo : ne pas se fermer tout seul
+  o.skipPlayersLoad=true;
+  o.customNamespaces={[NS]:cast.framework.system.MessageType.JSON};
+  ctx.start(o);
+}
+}
+</script>
+</body>
+</html>

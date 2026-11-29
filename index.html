@@ -97,6 +97,9 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 .names input{width:100%}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;padding-bottom:6px}
 .chk input{width:22px;height:22px;min-height:0}
+.field{display:grid;gap:6px;font-size:14px;color:var(--mute);padding-bottom:8px}
+.field input{width:100%;text-transform:uppercase;letter-spacing:.08em}
+#bCast.on{border-color:var(--ok);color:var(--ok)}
 .lv{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
 .lv b{border-left:6px solid;padding-left:8px}
 .lv label{display:grid;grid-template-columns:62px minmax(0,1fr) 28px;align-items:center;gap:8px;font-size:15px;color:var(--mute)}
@@ -164,7 +167,7 @@ body.tv .races{display:none}
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v3.2</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v3.3</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -194,6 +197,7 @@ body.tv .races{display:none}
     <button id="bStart" disabled>Départ / Stop (Start CU)</button>
     <button id="bReset">Remettre à zéro</button>
     <button id="bDemo" class="full">Mode démo (sans circuit)</button>
+    <button id="bCast" class="full" hidden>Caster sur la télé</button>
     <button id="bTv" class="full">Mode télé (pour la recopie d'écran)</button>
   </div>
   <div id="msg" class="msg"></div>
@@ -231,6 +235,8 @@ body.tv .races{display:none}
     <label class="chk"><input id="soloVoice" type="checkbox" checked> En solo, annoncer chaque tour et l'écart avec le record</label>
     <label class="chk"><input id="snd" type="checkbox" checked> Bip à chaque tour</label>
     <label class="chk"><input id="wake" type="checkbox" checked> Garder l'écran allumé</label>
+    <label class="field">Identifiant d'app Cast (console développeur Google Cast)<input id="castId" autocomplete="off" spellcheck="false" maxlength="12" placeholder="ex. 1A2B3C4D"></label>
+    <p id="castInfo" class="note" style="margin:0 0 12px">Cast : disponible avec Chrome sur Android ou sur ordinateur.</p>
     <button id="bAll" style="width:100%;margin-bottom:12px">Rechercher seulement la Control Unit</button>
   </details>
 
@@ -401,7 +407,9 @@ function order(){
   return Object.values(cars).sort((a,b)=>b.laps-a.laps||(a.times[a.laps]??Infinity)-(b.times[b.laps]??Infinity)||a.addr-b.addr);
 }
 const fmt=ms=>ms==null?'—':(ms/1000).toFixed(3);
+function gapOf(c,lead){const d=lead.laps-c.laps;return d>0?`+${d} tour${d>1?'s':''}`:(c.times[c.laps]!=null&&lead.times[c.laps]!=null?'+'+fmt(c.times[c.laps]-lead.times[c.laps]):'')}
 function render(){
+  castQueue();
   const list=order(),lead=list[0],target=raceTarget();
   $('solo').hidden=!isSolo();
   document.body.classList.toggle('solo-on',isSolo());
@@ -413,8 +421,7 @@ function render(){
   $('finish').style.display=finished?'block':'none';
   if(!list.length){$('tower').innerHTML='<div class="empty">En attente du premier passage sur la ligne…<br>Les voitures apparaissent ici dès qu\'elles franchissent la ligne d\'arrivée.</div>';return}
   $('tower').innerHTML=list.map((c,i)=>{
-    let gap='';
-    if(i>0){const d=lead.laps-c.laps;gap=d>0?`+${d} tour${d>1?'s':''}`:(c.times[c.laps]!=null&&lead.times[c.laps]!=null?'+'+fmt(c.times[c.laps]-lead.times[c.laps]):'')}
+    const gap=i?gapOf(c,lead):'';
     const fuel=status?status.fuel[c.addr]:null,pit=status&&(status.pit>>c.addr)&1;
     return `<div class="row${i?'':' lead'}${c.flash?' flash':''}">
       <div class="pos">${i+1}</div><div class="stripe" style="background:${COLORS[c.addr]||'#888'}"></div>
@@ -519,10 +526,61 @@ function soloTick(){
   requestAnimationFrame(soloTick);
 }
 
+
+/* ---------- Cast : la télé affiche (receiver.html), le téléphone reste la télécommande ---------- */
+const CAST_NS='urn:x-cast:fr.chronocarrera';
+let castReady=false,castSession=null,castT=null,castBound=false;
+const castAppId=()=>($('castId').value||'').trim().toUpperCase();
+function castUi(){
+  const b=$('bCast'),info=$('castInfo');
+  if(!castReady){b.hidden=true;info.textContent="Cast : pas disponible dans ce navigateur (il faut Chrome sur Android ou sur ordinateur).";return}
+  b.hidden=false;
+  if(!castAppId()){b.textContent="Caster sur la télé (identifiant à saisir)";b.classList.remove('on');info.textContent="Cast : saisis l'identifiant d'app Cast ci-dessus, puis recharge la page.";return}
+  if(castSession){const d=castSession.getCastDevice();b.textContent='📺 Sur '+(d&&d.friendlyName||'la télé')+' · arrêter';b.classList.add('on');info.textContent='Cast : la télé affiche la course.'}
+  else{b.textContent='Caster sur la télé';b.classList.remove('on');info.textContent='Cast : prêt.'}
+}
+function initCast(){
+  if(!castReady||!castAppId()){castUi();return}
+  try{
+    const ctx=cast.framework.CastContext.getInstance();
+    ctx.setOptions({receiverApplicationId:castAppId(),autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+    if(!castBound){castBound=true;
+      ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED,e=>{
+        const S=cast.framework.SessionState;
+        if(e.sessionState===S.SESSION_STARTED||e.sessionState===S.SESSION_RESUMED){castSession=ctx.getCurrentSession();addLog('→ Cast : connecté à la télé');castQueue(true)}
+        if(e.sessionState===S.SESSION_ENDED){castSession=null;addLog('→ Cast : arrêté')}
+        castUi();
+      });
+    }
+  }catch(e){addLog('→ Cast : erreur '+e.message)}
+  castUi();
+}
+window.__onGCastApiAvailable=ok=>{castReady=!!ok;initCast()};
+function buildState(){
+  const list=order(),lead=list[0],target=raceTarget();
+  const cars=list.map((c,i)=>({addr:c.addr,name:who(c.addr),color:COLORS[c.addr]||'#888',laps:c.laps,last:c.last,best:c.best,
+    gap:i?gapOf(c,lead):'Leader',fuel:status?status.fuel[c.addr]:null,pit:!!(status&&(status.pit>>c.addr)&1),done:!!c.done,pb:!!c.pb,rec:!!c.rec}));
+  let solo=null;const sc=soloAddr!=null?cars_get(soloAddr):null;
+  if(isSolo()&&sc)solo={name:who(sc.addr),laps:sc.laps,last:sc.last,delta:soloHist[0]?soloHist[0].d:null,ref:soloRef(sc),best:sc.best,
+    ago:sc.lastRecv!=null?Math.round(performance.now()-sc.lastRecv):null,done:!!sc.done,hist:soloHist.slice(0,6)};
+  const cb=circuitBest(),on=startLamp>=2&&startLamp<=6?startLamp-1:0;
+  return {v:1,type:'state',mode:$('mode').value,target,finished,lamp:on,info:$('raceInfo').textContent,
+    bestAll:bestAll?{t:bestAll.t,name:who(bestAll.addr)}:null,cars,solo,
+    champ:standings().slice(0,6).map(e=>({name:e.name,pts:e.pts,wins:e.wins,races:e.races})),record:cb?{name:cb.name,best:cb.best}:null};
+}
+function cars_get(a){return cars[a]}
+function castSend(msg){try{const p=castSession.sendMessage(CAST_NS,msg);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function castQueue(now){       // au plus ~6 envois par seconde ; ne bloque jamais le Bluetooth
+  if(!castSession||castT)return;
+  castT=setTimeout(()=>{castT=null;if(castSession)castSend(buildState())},now?0:150);
+}
+function castEvent(o){if(castSession)castSend(Object.assign({v:1,type:'evt'},o))}
+
 /* ---------- son, voix, veille ---------- */
 const who=a=>names[a]||('Voiture '+(a+1));
 const secs=ms=>(ms/1000).toFixed(1).replace('.',',');
 function say(t){
+  castEvent({kind:'say',text:t});
   if(!$('voice').checked||!('speechSynthesis' in window))return;
   try{const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.05;speechSynthesis.speak(u);addLog('🔊 '+t)}catch(e){}
 }
@@ -637,6 +695,16 @@ function exitTv(){
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
 }
 $('bTv').addEventListener('click',enterTv);
+$('castId').value=store.get('castId','');
+$('castId').addEventListener('change',()=>{store.set('castId',castAppId());$('castId').value=castAppId();showMsg("Identifiant Cast enregistré : recharge la page pour l'utiliser.")});
+$('bCast').addEventListener('click',()=>{
+  if(!castReady)return;
+  if(!castAppId()){showMsg("Saisis d'abord l'identifiant d'app Cast dans « Pilotes et réglages ».");return}
+  const ctx=cast.framework.CastContext.getInstance();
+  if(castSession){ctx.endCurrentSession(true);return}
+  ctx.requestSession().catch(e=>{if(e!=='cancel')showMsg('Cast impossible : '+e)});
+});
+setInterval(()=>{if(castSession&&isSolo())castQueue()},1000);   // le chrono solo de la télé reste calé
 $('tvExit').addEventListener('click',exitTv);
 $('tvStart').addEventListener('click',()=>{if(running)pending.push(pressBtn(2));flashBar()});
 $('tvReset').addEventListener('click',()=>{resetRace();flashBar()});
@@ -656,4 +724,5 @@ twoStep($('bClearRec'),'Effacer les records',()=>{recs={};saveRecs()});
 drawNames();drawChamp();render();drawSolo();requestAnimationFrame(soloTick);
 }
 </script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 </body>
