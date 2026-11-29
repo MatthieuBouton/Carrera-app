@@ -164,7 +164,7 @@ body.tv .races{display:none}
 <body>
 <div class="wrap">
   <header>
-    <h1>Chrono <span>Carrera</span> <small class="ver">v3.0</small></h1>
+    <h1>Chrono <span>Carrera</span> <small class="ver">v3.1</small></h1>
     <div id="pill" class="pill"><i></i><span id="pillTxt">Déconnecté</span></div>
   </header>
 
@@ -224,6 +224,7 @@ body.tv .races{display:none}
     <div id="names" class="names"></div>
     <label class="chk"><input id="minLap" type="number" min="0.3" max="30" step="0.5" value="1" style="width:80px;height:44px"> Tour minimum (secondes) : un passage plus rapide est ignoré</label>
     <label class="chk"><input id="cut" type="checkbox" checked> Couper la piste dès que le premier a fini (course en tours)</label>
+    <label class="chk"><input id="reOn" type="number" min="0" max="60" step="1" value="5" style="width:80px;height:44px"> Rallumer la piste après (secondes, 0 = jamais)</label>
     <label class="chk"><input id="fill" type="checkbox" checked> Compenser les passages manqués (tour 2 ou 3 fois plus long que d'habitude)</label>
     <label class="chk"><input id="firstLap" type="checkbox"> Le premier passage compte comme un tour (grille placée après la ligne)</label>
     <label class="chk"><input id="voice" type="checkbox" checked> Annonces vocales (meilleur tour, dernier tour, vainqueur)</label>
@@ -258,7 +259,7 @@ const store={get(k,d){try{const v=localStorage.getItem('cc_'+k);return v==null?d
 
 let lv=store.get('levels',{});  // {addr:{v:0-15,f:0-15}} : derniers réglages envoyés depuis l'app
 let names=store.get('names',['Pilote 1','Pilote 2','Pilote 3','Pilote 4','Pilote 5','Pilote 6','Autonome','Pace car']);
-let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),lastLapSaid=false,curRace=null;
+let cars={},bestAll=null,finished=false,status=null,startLamp=0,lastStatusKey='',seen=new Set(),lastLapSaid=false,curRace=null,reOnT=null;
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
 let dev=null,outCh=null,ntfCh=null,running=false,pending=[],waiter=null,demoTimer=null,wakeLock=null,audio=null;
 
@@ -381,7 +382,13 @@ function onMsg(bytes){
     if(c.laps>=target||(finished&&leader>=target)){
       c.done=true;
       if(!finished)say(`${who(m.addr)} remporte la course !`);
-      if(!finished&&$('cut').checked&&running){pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)')}
+      if(!finished&&$('cut').checked&&running){
+        pending.unshift(pressBtn(2));addLog('→ arrivée : coupure de la piste (Start CU)');
+        const d=parseFloat($('reOn').value);
+        if(d>0){clearTimeout(reOnT);reOnT=setTimeout(()=>{   // 2e appui sur Start : feux puis courant rétabli
+          if(running){pending.push(pressBtn(2));addLog('→ piste rallumée (Start CU) : retour à la ligne');say('Piste rallumée, retour à la ligne')}
+        },d*1000)}
+      }
       finished=true;
     }else if(!lastLapSaid&&c.laps===target-1&&c.laps===leader){lastLapSaid=true;say('Dernier tour !')}
     if(finished&&running)saveRace(target);
@@ -642,6 +649,7 @@ $('snd').addEventListener('change',()=>{if($('snd').checked)beep(false)});
 $('cut').checked=store.get('cut',true);
 for(const id of ['fill','firstLap','voice','soloVoice']){$(id).checked=store.get(id,id!=='firstLap');$(id).addEventListener('change',()=>store.set(id,$(id).checked))}
 $('cut').addEventListener('change',()=>store.set('cut',$('cut').checked));
+$('reOn').value=store.get('reOn',5);$('reOn').addEventListener('change',()=>store.set('reOn',$('reOn').value));
 $('minLap').value=store.get('minLap',1);$('minLap').addEventListener('change',()=>store.set('minLap',$('minLap').value));
 twoStep($('bNewChamp'),'Nouveau championnat',()=>{champ={races:[]};curRace=null;store.set('champ',champ);drawChamp()});
 twoStep($('bClearRec'),'Effacer les records',()=>{recs={};saveRecs()});
